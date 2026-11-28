@@ -1,0 +1,25 @@
+{
+  "dataset": "us_legacy_clean",
+  "rows": 1337,
+  "columns": [
+    "age",
+    "sex",
+    "bmi",
+    "children",
+    "smoker",
+    "region",
+    "charges"
+  ],
+  "data_provenance": "PUBLIC_DATASET",
+  "source": "legacy/insurance.csv (Brett Lantz, Machine Learning with R; Kaggle 'Medical Cost Personal Datasets')",
+  "notes": "exact duplicate rows removed: 1",
+  "generated_at": "2026-11-28T07:39:39+00:00",
+  "inputs": [
+    {
+      "file": "insurance.csv",
+      "sha256": "388eff679557d08ac19f463d025de5e0b4adc482537c8456d19934d78621fd47"
+    }
+  ],
+  "duplicates_removed": 1,
+  "rows_raw": 1338
+}

@@ -1,0 +1,22 @@
+{
+  "dataset": "us_cms_rates_sample",
+  "rows": 6783,
+  "columns": [
+    "plan_code",
+    "age_min",
+    "age_max",
+    "base_annual_premium",
+    "tobacco_multiplier",
+    "floater_multiplier"
+  ],
+  "data_provenance": "OFFICIAL_SAMPLE",
+  "source": "CMS Exchange PUFs PY2026 (Plan Attributes + Rate PUF), Rating Area 1, standard variant",
+  "notes": "",
+  "generated_at": "2026-11-28T02:59:10+00:00",
+  "inputs": [
+    {
+      "file": "rate-puf.csv",
+      "sha256": "6f991b7130c04c5850238c5d3acb74e41b91ea5e65dacb82da185a9fab877e97"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+# Build context for apps/api/Dockerfile is the repo root: keep it small and secret-free
+.git
+.github
+.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.coverage
+**/htmlcov
+**/*.egg-info
+data/raw
+data/processed
+mlruns
+mlflow.db
+apps/web
+apps/api/var
+apps/api/tests
+legacy/*.ipynb
+**/node_modules
+.env
+.env.*
+!.env.example

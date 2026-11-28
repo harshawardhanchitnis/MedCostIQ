@@ -1,0 +1,111 @@
+# MedCostIQ Architecture
+
+MedCostIQ is a **modular monolith** with an async batch worker, built around a **Country Market Strategy**
+(`market ∈ {US, IN}`). Every market owns its own datasets, models, benefit engine, tax rules, regulatory
+templates and currency formatter. No code path converts USD ↔ INR.
+
+```mermaid
+flowchart LR
+    subgraph Web["apps/web · Next.js 15 (App Router, React 19, TS strict)"]
+        SW["Market switcher 🇺🇸 USD | 🇮🇳 INR<br/>formatCurrency(value, market)"]
+        PAGES["/estimator · /simulator · /plans · /scenarios"]
+        WB["/workbench/batch · /workbench/models · /workbench/governance · /admin"]
+        COP["Copilot drawer"]
+    end
+
+    subgraph API["apps/api · FastAPI (Python 3.13)"]
+        MW["Middleware: request-id · structlog · security headers · CORS allowlist · Redis rate limit · RFC 7807"]
+        AUTH["auth: Argon2id · JWT 15 min · rotating HttpOnly refresh · RBAC"]
+        PRED["predictions: ModelService (champion per market+mode) · counterfactuals · household MC"]
+        PLANS["plans: USBenefitEngine | IndiaBenefitEngine (Strategy)"]
+        GOV["models · governance (fairness, PSI/KS drift, NAIC/IRDAI PDF cards)"]
+        BATCH["batch: CSV validation · PII rejection · SSE progress · sanitised export"]
+        CPL["copilot: none | ollama | gemini | openai"]
+    end
+
+    subgraph ML["ml/ · medcostiq_ml"]
+        REG["ModelRegistry → ModelBundle<br/>expected · conformal P10–P90 · service lines · exact SHAP"]
+        ART[("ml/artifacts/<MODE>/…<br/>registry.json")]
+    end
+
+    PG[("PostgreSQL 16")]
+    RD[("Redis 7")]
+    WK["ARQ worker"]
+
+    SW --> PAGES & WB
+    PAGES & WB & COP -->|"same-origin /api/v1 (Next rewrites)"| MW
+    MW --> AUTH & PRED & PLANS & GOV & BATCH & CPL
+    PRED --> REG --> ART
+    BATCH --> RD --> WK --> REG
+    WK --> PG
+    AUTH & PRED & PLANS & GOV & BATCH --> PG
+    MW --> RD
+```
+
+## Layers
+
+| Layer | Location | Responsibility |
+| --- | --- | --- |
+| Feature contracts | `ml/medcostiq_ml/features.py` | The four `ModeSpec`s: fields, ranges, enums, modifiable levers, service lines, fairness groups |
+| ETL | `ml/pipelines/ingest_*.py` | `--source live / --input-dir` (official files) or `--source fixtures` (offline); Pandera contracts; `*.provenance.json` sidecars |
+| Training | `ml/train.py` | Stratified 5-fold CV, Optuna tuning, champion selection on CV, conformal quantile heads, service-line shares, fairness, drift reference stats, optional MLflow |
+| Serving | `ml/medcostiq_ml/serving.py` | `ModelRegistry` and `ModelBundle.predict()` / `predict_frame()`, used by both the API and the ARQ worker |
+| API | `apps/api/src/medcostiq_api` | `core/` (config, security, db, redis, logging, errors, rate limiter) and `modules/*` (router → service → repository) |
+| Web | `apps/web/src` | App Router pages, typed API client, TanStack Query, market context, Radix-based UI primitives styled as itemised statements (Atkinson Hyperlegible + Archivo, tokens in `app/globals.css`) |
+
+## Market isolation (Strategy pattern)
+
+* **Request validation**: every prediction or optimisation request carries `market`, and the API rejects any
+  `mode` / `plan` / `region` from the other market with `422 application/problem+json`.
+* **Models**: `model_versions` has a partial unique index `(market, mode) WHERE status = 'CHAMPION'`, so each
+  of the four suites has exactly one live champion. Promotion is a single transaction and is audit-logged.
+* **Benefit engines**: `USBenefitEngine` (deductible → coinsurance → MOOP, HSA credit) and `IndiaBenefitEngine`
+  (room-rent proportionate deduction with IRDAI-exempt ICU/medicines/implants/diagnostics, consumables, co-pay,
+  Sum Insured cap, Super Top-Up aggregate deductible, 0% retail vs 18% GMC GST, Section 80D) share an interface:
+  `annual_premium()`, `oop(spend)`, `tco(spend)`, `curve()`.
+* **Formatting**: `formatCurrency(v, "US")` gives `$14,250` (en-US); `formatCurrency(v, "IN")` gives `₹4,85,000`
+  (en-IN grouping) with compact `₹4.85 L` / `₹1.2 Cr` badges.
+
+## Data model (PostgreSQL, Alembic-managed)
+
+Every domain table carries `market CHECK (market IN ('US','IN'))` and `currency CHECK (currency IN ('USD','INR'))`:
+`organizations`, `users`, `refresh_tokens` (hashed, rotation family, reuse detection), `audit_logs`, `scenarios`,
+`household_members`, `model_versions`, `prediction_runs`, `insurance_plans` (+ `plan_rates`), `india_procedure_rates`,
+`batch_jobs`, `fairness_audits`, `drift_reports`. JSON payloads use `JSONB` on Postgres, with a portable `JSON`
+variant for the SQLite test database.
+
+## Request lifecycle: `POST /api/v1/predictions/estimate`
+
+1. Middleware assigns or propagates `X-Request-ID`, applies the sliding-window rate limit, and binds structlog context.
+2. The Pydantic v2 discriminated body (`market`, `mode`, `inputs`) is checked against `MODE_SPECS`.
+3. `ModelService` looks up the DB champion for `(market, mode)` and loads its `ModelBundle` (cached, thread-safe).
+4. The bundle returns the expected cost, conformal P10/P50/P80/P90, risk tier, service-line breakdown and exact SHAP.
+5. For an authenticated user, a `prediction_runs` row is written. Prometheus counters and histograms are updated.
+
+Measured single-estimate model latency with SHAP: 12–90 ms per champion (`ml/tests/test_models.py`
+enforces p95 < 150 ms).
+
+## Batch underwriting
+
+`POST /batch/jobs` (ACTUARY/ADMIN) checks the market schema and rejects PII headers (SSN, Aadhaar, PAN, phone,
+email, names, exact DOB), stores the upload and enqueues an ARQ job. The worker scores in chunks with
+`predict_frame`, publishes progress to Redis, and the API streams it as Server-Sent Events. The cohort summary
+covers PMPM/PEPY, top-5% share, Lorenz curve, risk tiers, US stop-loss expected excess, and the India GMC
+gross-up (18% GST plus corporate buffer and top-up pool). The CSV export is protected against formula injection.
+
+## Observability & security
+
+* `structlog` JSON logs carrying `request_id`, `user_id`, `market`, `mode`; Prometheus `/metrics`
+  (HTTP latency histograms, prediction counters per market/mode, batch rows scored).
+* Security headers: CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`,
+  `Permissions-Policy`. Explicit CORS allowlist. Argon2id hashing. Short-lived JWTs. Refresh tokens are stored
+  hashed and rotate on every use; reuse of an old token revokes the whole token family.
+* Production guards: the app refuses to boot with the dev JWT secret or wildcard CORS when `ENVIRONMENT=production`.
+
+## Deployment
+
+`docker compose up --build` starts `postgres:16`, `redis:7`, `api` (runs migrations, then the idempotent seed,
+then uvicorn), `worker` (ARQ) and `web` (Next.js standalone). Profiles: `mlflow` and `observability` (Prometheus).
+Champion artifacts (about 18 MB) are committed under `ml/artifacts/`, so the stack boots fully offline.
+`python ml/train.py` rebuilds them from official data, and `--source fixtures --quick` retrains from committed
+samples only.

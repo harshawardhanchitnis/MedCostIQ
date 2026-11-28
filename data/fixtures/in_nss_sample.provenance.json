@@ -1,0 +1,107 @@
+{
+  "dataset": "in_nss_sample",
+  "rows": 12000,
+  "columns": [
+    "age",
+    "sex",
+    "state",
+    "city_tier",
+    "urban_rural",
+    "hospital_preference",
+    "income_quintile",
+    "bmi",
+    "tobacco_user",
+    "diabetes",
+    "hypertension",
+    "heart_disease",
+    "asthma",
+    "cancer_history",
+    "major_surgeries",
+    "existing_cover",
+    "total_expenditure",
+    "hospital_bed_surgery_exp",
+    "medicines_exp",
+    "diagnostics_exp",
+    "outpatient_exp",
+    "hospitalized",
+    "n_hospitalizations"
+  ],
+  "data_provenance": "CALIBRATED_FIXTURE",
+  "source": "MedCostIQ calibrated generator (pipelines.ingest_in_nss.generate)",
+  "notes": "SYNTHETIC person-year records, NOT raw NSS microdata. Zero-inflated Poisson-Gamma model calibrated to published MoSPI NSS 75th Round (2017-18) Health key indicators by sector x facility type, re-priced to 2026 INR with All-India CPI (Health) [MoSPI].",
+  "generated_at": "2026-11-28T03:10:53+00:00",
+  "inputs": [],
+  "seed": 75,
+  "calibration_report": {
+    "inflation_factor_2017_18_to_2026": 1.5638,
+    "n": 12000,
+    "RURAL": {
+      "persons": 6901,
+      "hosp_rate_per_1000": [
+        34.1,
+        34.0
+      ],
+      "public_share_of_cases": [
+        0.461,
+        0.46
+      ],
+      "avg_exp_per_case_public_2017": [
+        4290.0,
+        4290.0
+      ],
+      "avg_exp_per_case_private_2017": [
+        27347.0,
+        27347.0
+      ],
+      "pap_15_day_expected": [
+        0.068,
+        0.068
+      ],
+      "avg_op_exp_per_spell_2017": [
+        671.0,
+        671.0
+      ],
+      "insurance_coverage": [
+        0.143,
+        0.141
+      ],
+      "cases": 271
+    },
+    "URBAN": {
+      "persons": 5099,
+      "hosp_rate_per_1000": [
+        43.9,
+        44.0
+      ],
+      "public_share_of_cases": [
+        0.35,
+        0.35
+      ],
+      "avg_exp_per_case_public_2017": [
+        4837.0,
+        4837.0
+      ],
+      "avg_exp_per_case_private_2017": [
+        38822.0,
+        38822.0
+      ],
+      "pap_15_day_expected": [
+        0.091,
+        0.091
+      ],
+      "avg_op_exp_per_spell_2017": [
+        848.0,
+        848.0
+      ],
+      "insurance_coverage": [
+        0.183,
+        0.191
+      ],
+      "cases": 260
+    },
+    "zero_spend_share": 0.412,
+    "mean_total_2026_inr": 4156.0,
+    "p90_total_2026_inr": 8159.0,
+    "p99_total_2026_inr": 63032.0
+  }
+}

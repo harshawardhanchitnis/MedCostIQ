@@ -1,0 +1,232 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * MedCostIQ — "the honest statement".
+ * Costs reach people as bills, EOBs and policy schedules. The interface borrows the form of those
+ * documents (line items, subtotals, totals, schedules) and sets them clearly: cool clinical paper,
+ * ink text, a highlighter for the figure that matters, red for cost added, green for cost removed.
+ */
+
+/* The latin subsets shipped via next/font lack the rupee sign. These faces carry only U+20B9 and sit first in
+   the font stacks, ahead of next/font's local() fallback, so the ₹ is always drawn in the same type as its figures. */
+@font-face {
+  font-family: "Atkinson Rupee";
+  src: url("../../node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2")
+    format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: "Archivo Rupee";
+  src: url("../../node_modules/@fontsource-variable/archivo/files/archivo-latin-ext-standard-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  unicode-range: U+20B9;
+}
+
+:root {
+  --paper: #edf1ee;
+  --sheet: #fcfdfc;
+  --sheet-2: #f5f8f6;
+  --ink: #15241f;
+  --ink-2: #3b4a44;
+  --muted: #56655f;
+  --rule: #cdd7d2;
+  --rule-strong: #9aa9a2;
+  --control: #ffffff;
+  --mark: #f2e14c;
+  --mark-ink: #15241f;
+  --marked-ink: #15241f;
+  --up: #b3261e;
+  --up-wash: #f8e4e1;
+  --down: #1e7a46;
+  --down-wash: #e0f0e6;
+  --warn: #8a5a00;
+  --warn-wash: #f6ecd2;
+  --info: #2563ae;
+  --info-wash: #e3ecf7;
+  --on-ink: #fcfdfc;
+  --overlay: rgb(21 36 31 / 0.45);
+
+  /* categorical chart slots, validated (CVD + normal-vision + contrast) against --sheet */
+  --series-1: #2563ae;
+  --series-2: #c8662b;
+  --series-3: #10937a;
+  --series-4: #b88a00;
+  --series-5: #b4568a;
+  --series-6: #5a8a1e;
+  --grid: #e1e8e4;
+  --axis: #9aa9a2;
+}
+
+.dark {
+  --paper: #0f1513;
+  --sheet: #161e1b;
+  --sheet-2: #1b2421;
+  --ink: #e6ece8;
+  --ink-2: #c2cdc8;
+  --muted: #9aaaa3;
+  --rule: #2a3632;
+  --rule-strong: #4a5a54;
+  --control: #121916;
+  /* On dark paper the highlighter is a deep mustard band under light text, so the figure stays
+     legible even before (or without) the swipe animation. */
+  --mark: #6e6210;
+  --mark-ink: #fbf6d8;
+  --marked-ink: #fbf6d8;
+  --up: #f07a70;
+  --up-wash: #3a1d1a;
+  --down: #5bc48a;
+  --down-wash: #15301f;
+  --warn: #e0b04a;
+  --warn-wash: #33290f;
+  --info: #7fb0ec;
+  --info-wash: #172638;
+  --on-ink: #15241f;
+  --overlay: rgb(0 0 0 / 0.6);
+
+  --series-1: #3d7bc9;
+  --series-2: #c9703a;
+  --series-3: #1e9c80;
+  --series-4: #b98e12;
+  --series-5: #c2629a;
+  --series-6: #6f9e2e;
+  --grid: #24302c;
+  --axis: #4a5a54;
+}
+
+@theme inline {
+  --font-sans: "Atkinson Rupee", var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Archivo Rupee", var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --color-paper: var(--paper);
+  --color-sheet: var(--sheet);
+  --color-sheet-2: var(--sheet-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-control: var(--control);
+  --color-mark: var(--mark);
+  --color-mark-ink: var(--mark-ink);
+  --color-up: var(--up);
+  --color-up-wash: var(--up-wash);
+  --color-down: var(--down);
+  --color-down-wash: var(--down-wash);
+  --color-warn: var(--warn);
+  --color-warn-wash: var(--warn-wash);
+  --color-info: var(--info);
+  --color-info-wash: var(--info-wash);
+  --color-on-ink: var(--on-ink);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+  --color-series-5: var(--series-5);
+  --color-series-6: var(--series-6);
+  --radius-sheet: 10px;
+  --radius-control: 6px;
+  --radius-tag: 4px;
+}
+
+@layer base {
+  * {
+    border-color: var(--rule);
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-stretch: 88%;
+    line-height: 1.12;
+    letter-spacing: -0.005em;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: var(--mark);
+    color: var(--mark-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+/* Figures: every amount, ratio and count. Tabular so columns of money line up. */
+@utility fig {
+  font-family: var(--font-display);
+  font-stretch: 90%;
+  font-variant-numeric: tabular-nums;
+}
+
+@utility fig-tight {
+  font-family: var(--font-display);
+  font-stretch: 78%;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* The highlighter swipe: the figure a page is about, and where you are in the navigation. */
+@utility marked {
+  background-image: linear-gradient(
+    100deg,
+    transparent 0.2em,
+    var(--mark) 0.35em,
+    var(--mark) calc(100% - 0.35em),
+    transparent calc(100% - 0.2em)
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 62%;
+  background-position: 0 72%;
+  color: var(--marked-ink);
+  padding-inline: 0.12em;
+  margin-inline: -0.12em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Plays once when a new figure arrives (it answers the person's action). */
+@utility marked-in {
+  animation: mark-in 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes mark-in {
+  from {
+    background-size: 0% 62%;
+  }
+  to {
+    background-size: 100% 62%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

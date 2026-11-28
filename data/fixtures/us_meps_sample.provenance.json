@@ -1,0 +1,56 @@
+{
+  "dataset": "us_meps_sample",
+  "rows": 4004,
+  "columns": [
+    "person_id",
+    "survey_year",
+    "age",
+    "sex",
+    "region",
+    "family_size",
+    "income_poverty_tier",
+    "insurance_coverage_type",
+    "employed",
+    "bmi",
+    "smoker",
+    "diabetes",
+    "hypertension",
+    "high_cholesterol",
+    "heart_disease",
+    "stroke",
+    "copd",
+    "asthma",
+    "cancer",
+    "arthritis",
+    "adl_limitation",
+    "physical_health_rating",
+    "mental_health_rating",
+    "person_weight",
+    "total_expenditure",
+    "rx_expenditure",
+    "outpatient_expenditure",
+    "er_expenditure",
+    "inpatient_expenditure",
+    "other_expenditure"
+  ],
+  "data_provenance": "OFFICIAL_SAMPLE",
+  "source": "Stratified 4,000-person subsample of AHRQ MEPS HC-243 + HC-251 (public domain)",
+  "notes": "Spend-decile + zero-spend stratified; values identical to official microdata after harmonisation",
+  "generated_at": "2026-11-28T02:57:56+00:00",
+  "inputs": [
+    {
+      "file": "h243.dta",
+      "sha256": "34eabaf848b9f5c038282af500227b818187ee776c6f09ac026d2add48cf549e"
+    },
+    {
+      "file": "h251.dta",
+      "sha256": "1de0133d0d5a4eeef1f08b60931e0d2669de1507007fd8fabdb84e1c0d15ffb5"
+    }
+  ],
+  "cpi_medical": {
+    "2022": 546.553,
+    "2023": 549.084,
+    "2026": 592.86
+  },
+  "target_year": 2026
+}

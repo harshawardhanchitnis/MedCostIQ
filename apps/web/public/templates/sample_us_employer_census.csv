@@ -1,0 +1,4 @@
+member_id,relationship,age,sex,region,family_size,income_poverty_tier,insurance_coverage_type,employed,bmi,smoker,diabetes,hypertension,high_cholesterol,heart_disease,stroke,copd,asthma,cancer,arthritis,adl_limitation,physical_health_rating,mental_health_rating
+E0001,EMPLOYEE,42,male,SOUTH,3,MIDDLE,PRIVATE,true,29.4,false,false,true,true,false,false,false,false,false,false,false,2,2
+E0001-S,SPOUSE,39,female,SOUTH,3,MIDDLE,PRIVATE,true,24.1,false,false,false,false,false,false,false,true,false,false,false,2,3
+E0001-C1,CHILD,9,female,SOUTH,3,MIDDLE,PRIVATE,false,,false,false,false,false,false,false,false,false,false,false,false,1,1

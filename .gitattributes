@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+# Legacy files are preserved byte-for-byte; never normalise line endings
+legacy/** -text
+*.parquet binary
+*.joblib binary
+*.pdf binary
+*.png binary
+*.zip binary

@@ -1,0 +1,37 @@
+{
+  "dataset": "in_pmjay_hbp_sample",
+  "rows": 198,
+  "columns": [
+    "hbp_code",
+    "specialty",
+    "procedure_name",
+    "tier1_public_inr",
+    "tier2_public_inr",
+    "tier3_public_inr",
+    "est_private_multiplier",
+    "source"
+  ],
+  "data_provenance": "OFFICIAL_SAMPLE",
+  "source": "NHA HBP 2022 Annexure-1 (indiaspend.com/h-library/hbp-2022-1.pdf)",
+  "notes": "Specialty-stratified sample of official HBP 2022 package rates. Tier rates are the official Tier1 (X) / Tier2 (Y) / Tier3 (Z) columns. est_private_multiplier is an assumption.",
+  "generated_at": "2026-11-28T03:03:10+00:00",
+  "inputs": [
+    {
+      "file": "hbp-2022-1.pdf",
+      "sha256": "af7748d48c6dfae20892138f81051f63a530d7e868edc57e9c2f9fcc48e7200c"
+    },
+    {
+      "file": "1743872546_341.pdf",
+      "sha256": "557f3c768e1e3f317116920064f90f6acdcfc3a49b50d0cba7468beea91d427e"
+    }
+  ],
+  "procedures_parsed": 1884,
+  "specialties_parsed": 26,
+  "median_ratio_tier2_over_tier3": 1.1364,
+  "median_ratio_tier1_over_tier3": 1.1997,
+  "nagaland_crosscheck_matched_codes": 1875,
+  "nagaland_crosscheck_tier3_exact_match_rate": 0.6795,
+  "nagaland_crosscheck_exact_or_plus10pct_rate": 0.7637,
+  "sample_procedures": 198,
+  "sample_specialties": 26
+}

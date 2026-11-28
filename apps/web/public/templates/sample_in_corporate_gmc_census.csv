@@ -1,0 +1,4 @@
+member_id,relationship,age,sex,state,city_tier,urban_rural,hospital_preference,income_quintile,bmi,tobacco_user,diabetes,hypertension,heart_disease,asthma,cancer_history,major_surgeries,existing_cover
+G0001,EMPLOYEE,34,male,KARNATAKA,ZONE_1,URBAN,CORPORATE_TIER1,4,25.8,false,false,false,false,false,false,0,EMPLOYER_GMC
+G0001-S,SPOUSE,31,female,KARNATAKA,ZONE_1,URBAN,PRIVATE_MID,4,22.4,false,false,false,false,true,false,0,EMPLOYER_GMC
+G0001-P1,PARENT,63,male,KARNATAKA,ZONE_1,URBAN,PRIVATE_MID,4,27.9,true,true,true,false,false,false,1,EMPLOYER_GMC
