@@ -1,0 +1,23 @@
+{
+  "dataset": "in_irdai_plans_sample",
+  "rows": 108,
+  "columns": [
+    "plan_code",
+    "plan_year",
+    "region_code",
+    "rating_area",
+    "issuer_name",
+    "plan_name",
+    "tier",
+    "plan_type",
+    "benefit_rules"
+  ],
+  "data_provenance": "CALIBRATED_FIXTURE",
+  "source": "MedCostIQ representative IRDAI-style catalog generator",
+  "notes": "Representative catalog benchmarks, not live insurer quotes. Fictional issuer names. Benefit rules follow IRDAI Master Circular (May 2024): PED <= 36m, moratorium 60m. Premiums net of GST.",
+  "generated_at": "2026-11-28T03:07:14+00:00",
+  "inputs": [],
+  "plans": 108,
+  "base_plans": 87,
+  "super_topups": 21
+}

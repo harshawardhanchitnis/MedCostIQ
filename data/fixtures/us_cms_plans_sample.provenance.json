@@ -1,0 +1,25 @@
+{
+  "dataset": "us_cms_plans_sample",
+  "rows": 133,
+  "columns": [
+    "plan_code",
+    "plan_year",
+    "region_code",
+    "rating_area",
+    "issuer_name",
+    "plan_name",
+    "tier",
+    "plan_type",
+    "benefit_rules"
+  ],
+  "data_provenance": "OFFICIAL_SAMPLE",
+  "source": "CMS Exchange PUFs PY2026 (Plan Attributes + Rate PUF), Rating Area 1, standard variant; deterministic low/median/high sample per state x tier in TX, FL, NC, OH, MI, AZ, TN, IN, WI, SC, MO, UT, OR, AL",
+  "notes": "",
+  "generated_at": "2026-11-28T02:59:10+00:00",
+  "inputs": [
+    {
+      "file": "plan-attributes-puf.csv",
+      "sha256": "ed14c79af7e3acef037053e8ac91b5bacaa932f6e6f186daf390d7858b0e9c76"
+    }
+  ]
+}

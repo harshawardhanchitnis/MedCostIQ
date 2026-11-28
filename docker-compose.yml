@@ -1,0 +1,140 @@
+# MedCostIQ - one-command local stack:   docker compose up --build
+#   web      http://localhost:3000   (Next.js, proxies /api/v1 -> api)
+#   api      http://localhost:8000   (FastAPI, docs at /docs, metrics at /metrics)
+#   worker   ARQ batch scoring (Redis queue + SSE progress)
+# Optional profiles:  --profile mlflow  (http://localhost:5000)   --profile observability  (Prometheus :9090)
+name: medcostiq
+
+x-api-env: &api-env
+  ENVIRONMENT: ${ENVIRONMENT:-development}
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-medcostiq}:${POSTGRES_PASSWORD:-medcostiq-dev-only}@postgres:5432/${POSTGRES_DB:-medcostiq}
+  REDIS_URL: redis://redis:6379/0
+  REDIS_REQUIRED: "true"
+  BATCH_INLINE: "false"
+  JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-secret-change-me-please-0123456789}
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+  TRUST_PROXY_HEADERS: "true"
+  ARTIFACTS_DIR: /app/ml/artifacts
+  FIXTURES_DIR: /app/data/fixtures
+  STORAGE_DIR: /app/var
+  SEED_DEMO_USERS: ${SEED_DEMO_USERS:-true}
+  LLM_PROVIDER: ${LLM_PROVIDER:-none}
+  OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  RATE_LIMIT_AUTH_PER_MINUTE: ${RATE_LIMIT_AUTH_PER_MINUTE:-10}
+  RATE_LIMIT_REFRESH_PER_MINUTE: ${RATE_LIMIT_REFRESH_PER_MINUTE:-60}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-medcostiq}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-medcostiq-dev-only}
+      POSTGRES_DB: ${POSTGRES_DB:-medcostiq}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: medcostiq-api:local
+    environment: *api-env
+    ports:
+      - "8000:8000"
+    volumes:
+      - apivar:/app/var
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=4).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+    restart: unless-stopped
+
+  worker:
+    image: medcostiq-api:local
+    command: ["arq", "medcostiq_api.worker.WorkerSettings"]
+    environment: *api-env
+    volumes:
+      - apivar:/app/var
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "arq", "--check", "medcostiq_api.worker.WorkerSettings"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: apps/web
+      dockerfile: Dockerfile
+    image: medcostiq-web:local
+    environment:
+      API_INTERNAL_URL: http://api:8000
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+  mlflow:
+    profiles: ["mlflow"]
+    image: ghcr.io/mlflow/mlflow:v2.22.0
+    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000",
+              "--backend-store-uri", "sqlite:////mlflow/mlflow.db", "--default-artifact-root", "/mlflow/artifacts"]
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow:/mlflow
+
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  apivar:
+  mlflow:

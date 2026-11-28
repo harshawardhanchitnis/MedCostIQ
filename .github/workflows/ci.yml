@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ml:
+    name: ML pipelines & model gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e "ml[train,dev]"
+      - name: ETL fixtures (offline) + contracts
+        working-directory: ml
+        run: pytest tests/test_pipelines.py tests/test_pipelines_india.py
+      - name: Model gates against committed champion artifacts
+        working-directory: ml
+        run: pytest tests/test_models.py -rxX
+      - name: Retrain smoke test from committed fixtures only
+        working-directory: ml
+        run: python train.py --source fixtures --quick --out "${{ runner.temp }}/artifacts"
+
+  api:
+    name: API (ruff, mypy, pytest >= 85% coverage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b
+      - run: pip install -e ml -e "apps/api[dev]"
+      - run: ruff check apps/api
+      - run: mypy apps/api/src
+      - working-directory: apps/api
+        run: pytest --cov=medcostiq_api --cov-fail-under=85
+
+  web:
+    name: Web (lint, typecheck, vitest, next build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run build
+
+  security:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pip-audit && pip install -e ml -e apps/api
+      - run: pip-audit --strict --progress-spinner off --skip-editable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - working-directory: apps/web
+        run: npm ci && npm audit --audit-level=high --omit=dev
+
+  docker:
+    name: Docker compose boot + smoke
+    runs-on: ubuntu-latest
+    needs: [ml, api, web]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose up --build -d --wait --wait-timeout 300
+      - run: curl -fsS http://localhost:8000/api/v1/health/ready
+      - run: curl -fsS http://localhost:3000/ -o /dev/null
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install httpx && python scripts/smoke_test.py
+      - if: failure()
+        run: docker compose logs --no-color | tail -300
+      - if: always()
+        run: docker compose down -v

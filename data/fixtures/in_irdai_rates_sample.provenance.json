@@ -1,0 +1,18 @@
+{
+  "dataset": "in_irdai_rates_sample",
+  "rows": 1224,
+  "columns": [
+    "plan_code",
+    "age_min",
+    "age_max",
+    "base_annual_premium",
+    "tobacco_multiplier",
+    "floater_multiplier"
+  ],
+  "data_provenance": "CALIBRATED_FIXTURE",
+  "source": "MedCostIQ representative IRDAI-style catalog generator",
+  "notes": "Representative catalog benchmarks, not live insurer quotes. Fictional issuer names. Benefit rules follow IRDAI Master Circular (May 2024): PED <= 36m, moratorium 60m. Premiums net of GST.",
+  "generated_at": "2026-11-28T03:07:14+00:00",
+  "inputs": [],
+  "rate_rows": 1224
+}

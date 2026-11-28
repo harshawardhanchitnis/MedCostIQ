@@ -1,0 +1,27 @@
+{
+  "dataset": "in_benchmark_sample",
+  "rows": 986,
+  "columns": [
+    "age",
+    "diabetes",
+    "blood_pressure_problems",
+    "any_transplants",
+    "any_chronic_diseases",
+    "height_cm",
+    "weight_kg",
+    "known_allergies",
+    "history_of_cancer_in_family",
+    "number_of_major_surgeries",
+    "premium_price"
+  ],
+  "data_provenance": "PUBLIC_DATASET",
+  "source": "Kaggle 'Medical Insurance Premium Prediction' (Medicalpremium.csv, Tejashvi) via public GitHub mirrors",
+  "notes": "Byte-identical across 3 independent mirrors (sha256 of LF-normalised CSV 9e864bb3c30f7905...)",
+  "generated_at": "2026-11-28T02:59:05+00:00",
+  "inputs": [
+    {
+      "file": "Medicalpremium.csv",
+      "sha256": "95968f67e524381ee768444bf75e2a9d52400d99d3589d1e79417189d84339ee"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...core.database import get_db
+from ...core.mlbridge import MODE_SPECS
+from ...core.money import MARKETS
+from ...db.models import ModelVersion
+
+router = APIRouter(prefix="/meta", tags=["meta"])
+
+
+@router.get("/markets")
+async def markets() -> list[dict[str, Any]]:
+    return [{"market": k, **v} for k, v in MARKETS.items()]
+
+
+@router.get("/modes")
+async def modes(request: Request, market: Literal["US", "IN"] | None = None,
+                session: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
+    rows = (await session.execute(select(ModelVersion).where(ModelVersion.status == "CHAMPION"))).scalars().all()
+    champs = {r.mode: r for r in rows}
+    svc = request.app.state.model_service
+    out = []
+    for spec in MODE_SPECS.values():
+        if market and spec.market != market:
+            continue
+        d = spec.to_dict()
+        row = champs.get(spec.mode)
+        if row is not None:
+            d["champion"] = {"id": str(row.id), "registry_key": row.registry_key, "name": row.name,
+                             "algorithm": row.algorithm, "version_tag": row.version_tag,
+                             "data_provenance": row.data_provenance,
+                             "metrics": (row.metrics_json or {}).get("holdout", {})}
+        else:
+            reg = svc.registry_champion(spec.mode)
+            d["champion"] = None if reg is None else {
+                "id": None, "registry_key": reg["id"], "name": reg.get("name"), "algorithm": reg.get("algorithm"),
+                "version_tag": reg.get("version_tag"), "data_provenance": reg.get("data_provenance"),
+                "metrics": (reg.get("metrics") or {}).get("holdout", {}),
+            }
+        out.append(d)
+    return out
