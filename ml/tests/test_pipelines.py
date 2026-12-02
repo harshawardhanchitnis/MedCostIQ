@@ -1,4 +1,4 @@
-"""Phase-2 gate: US + legacy + India-benchmark ETL contracts (India NSS/PM-JAY/IRDAI: test_pipelines_india.py)."""
+"""ETL contract tests: US + legacy + India-benchmark (India NSS/PM-JAY/IRDAI: test_pipelines_india.py)."""
 
 from __future__ import annotations
 

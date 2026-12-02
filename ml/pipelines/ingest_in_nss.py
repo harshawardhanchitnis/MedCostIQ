@@ -37,6 +37,7 @@ from medcostiq_ml.features import IN_CLINICAL_NSS, IN_STATES
 from pipelines import india_calibration as cal
 from pipelines._common import (
     FIXTURES_DIR,
+    LICENCES,
     PipelineResult,
     base_parser,
     read_provenance,
@@ -359,7 +360,7 @@ def validate(df: pd.DataFrame) -> None:
 
 def write_fixture(df: pd.DataFrame, rep: dict[str, Any]) -> Path:
     return write_parquet(
-        df, FIXTURE_PATH, provenance="CALIBRATED_FIXTURE",
+        df, FIXTURE_PATH, licence=LICENCES["nss_synthetic"], provenance="CALIBRATED_FIXTURE",
         source="MedCostIQ calibrated generator (pipelines.ingest_in_nss.generate)",
         notes=("SYNTHETIC person-year records, NOT raw NSS microdata. Zero-inflated Poisson-Gamma model calibrated "
                "to published MoSPI NSS 75th Round (2017-18) Health key indicators by sector x facility type, "
@@ -468,7 +469,7 @@ def run_fixtures(output_dir: Path, regenerate: bool = False) -> PipelineResult:
     df = pd.read_parquet(FIXTURE_PATH)
     validate(df)
     prov = read_provenance(FIXTURE_PATH)
-    out = write_parquet(df, output_dir / "in_nss.parquet", provenance="CALIBRATED_FIXTURE",
+    out = write_parquet(df, output_dir / "in_nss.parquet", licence=LICENCES["nss_synthetic"], provenance="CALIBRATED_FIXTURE",
                         source=f"fixture copy of {FIXTURE_PATH.name}", notes=prov.get("notes", ""))
     return PipelineResult("in_nss", out, len(df), "CALIBRATED_FIXTURE", 0.0, rep)
 
@@ -476,7 +477,7 @@ def run_fixtures(output_dir: Path, regenerate: bool = False) -> PipelineResult:
 def run_live(input_dir: Path, output_dir: Path) -> PipelineResult:  # pragma: no cover - gated data
     df = harmonise_live(input_dir)
     validate(df)
-    out = write_parquet(df, output_dir / "in_nss.parquet", provenance="LIVE_OFFICIAL",
+    out = write_parquet(df, output_dir / "in_nss.parquet", licence=LICENCES["nss_microdata"], provenance="LIVE_OFFICIAL",
                         source=f"MoSPI NSS 75th Round Sch 25.0 unit-level files in {input_dir}",
                         notes="Harmonised with UNVERIFIED best-effort mapping; BMI/tobacco/chronic flags defaulted.",
                         inputs=sorted(input_dir.glob("*")))

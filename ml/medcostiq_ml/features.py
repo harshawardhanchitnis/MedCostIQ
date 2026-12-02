@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
+import numpy as np
+
 Market = Literal["US", "IN"]
 Currency = Literal["USD", "INR"]
 ModeName = Literal["US_BENCHMARK_6F", "US_CLINICAL_MEPS", "IN_BENCHMARK_10F", "IN_CLINICAL_NSS"]
@@ -68,6 +70,8 @@ class ModeSpec:
     #: Ordered subgroup columns (derived in fairness.py) audited for parity
     fairness_groups: tuple[str, ...] = ()
     cost_year: int = 2026
+    #: Fields an API caller must send; every other field may fall back to its documented default
+    required_fields: tuple[str, ...] = ()
 
     @property
     def feature_names(self) -> list[str]:
@@ -93,6 +97,7 @@ class ModeSpec:
             "zero_inflated": self.zero_inflated,
             "fairness_groups": list(self.fairness_groups),
             "cost_year": self.cost_year,
+            "required_fields": list(self.required_fields),
         }
 
 
@@ -132,6 +137,7 @@ US_BENCHMARK_6F = ModeSpec(
         ),
     ),
     fairness_groups=("sex", "age_band", "region"),
+    required_fields=("age", "sex", "bmi", "children", "smoker", "region"),
     cost_year=2013,  # insurance.csv is a historical teaching dataset; charges are not re-based
 )
 
@@ -204,6 +210,7 @@ US_CLINICAL_MEPS = ModeSpec(
     ),
     zero_inflated=True,
     fairness_groups=("sex", "age_band", "region"),
+    required_fields=("age", "sex"),
 )
 
 # --------------------------------------------------------------------------------------
@@ -233,6 +240,7 @@ IN_BENCHMARK_10F = ModeSpec(
         Feature("number_of_major_surgeries", "integer", "Major surgeries", 0, 0, 3, group="clinical"),
     ),
     fairness_groups=("age_band", "bmi_band"),
+    required_fields=("age", "height_cm", "weight_kg"),
 )
 
 IN_STATES = (
@@ -291,6 +299,7 @@ IN_CLINICAL_NSS = ModeSpec(
     ),
     zero_inflated=True,
     fairness_groups=("sex", "age_band", "urban_rural", "city_tier"),
+    required_fields=("age", "city_tier"),
 )
 
 MODE_SPECS: dict[str, ModeSpec] = {
@@ -312,16 +321,32 @@ def modes_for_market(market: str) -> list[ModeSpec]:
 
 
 def coerce_payload(spec: ModeSpec, payload: dict[str, Any], *, strict: bool = True) -> dict[str, Any]:
-    """Validate a raw input payload against the mode schema, applying defaults.
+    """Validate a raw input payload against the mode schema, applying defaults (see ``coerce_payload_report``)."""
+    return coerce_payload_report(spec, payload, strict=strict)[0]
 
-    Raises ``ValueError`` with a precise message on unknown fields (strict),
-    out-of-range numbers, or invalid categories.
+
+def coerce_payload_report(spec: ModeSpec, payload: dict[str, Any], *, strict: bool = True,
+                          require: bool = False) -> tuple[dict[str, Any], list[str]]:
+    """Validate a raw input payload against the mode schema.
+
+    Returns ``(clean, defaults_applied)``. Raises ``ValueError`` with a precise message on unknown fields,
+    out-of-range numbers or invalid categories.
+
+    * ``strict`` (API JSON): booleans must be real booleans, integers must be whole numbers, numbers must be
+      numbers (a list or a bool is never coerced).
+    * not strict (CSV batch rows): "yes"/"1"/"true" strings are accepted for booleans and whole-number floats
+      such as ``3.0`` for integers.
+    * ``require``: the mode's ``required_fields`` must be present (an empty request is not silently priced with
+      every default).
     """
     unknown = set(payload) - set(spec.feature_names)
     if strict and unknown:
         raise ValueError(f"Unknown field(s) for {spec.mode}: {sorted(unknown)}")
     out: dict[str, Any] = {}
+    defaults: list[str] = []
     for f in spec.features:
+        if f.name not in payload:
+            defaults.append(f.name)
         v = payload.get(f.name, f.default)
         if isinstance(v, float) and v != v and f.nullable:  # NaN from a dataframe row
             v = None
@@ -331,32 +356,54 @@ def coerce_payload(spec: ModeSpec, payload: dict[str, Any], *, strict: bool = Tr
                 continue
             v = f.default
         if f.kind == "boolean":
-            if isinstance(v, str):
-                lv = v.strip().lower()
-                if lv in {"1", "true", "yes", "y"}:
-                    v = True
-                elif lv in {"0", "false", "no", "n", ""}:
-                    v = False
-                else:
-                    raise ValueError(f"{f.name}: expected boolean, got {v!r}")
-            out[f.name] = bool(v)
+            out[f.name] = _coerce_bool(f, v, strict)
         elif f.kind in ("numeric", "integer"):
-            try:
-                num = float(v)
-            except (TypeError, ValueError) as exc:
-                raise ValueError(f"{f.name}: expected number, got {v!r}") from exc
-            if num != num:  # NaN
-                raise ValueError(f"{f.name}: NaN is not allowed")
-            if f.min is not None and num < f.min:
-                raise ValueError(f"{f.name}: {num} is below minimum {f.min}")
-            if f.max is not None and num > f.max:
-                raise ValueError(f"{f.name}: {num} is above maximum {f.max}")
-            out[f.name] = int(round(num)) if f.kind == "integer" else float(num)
+            out[f.name] = _coerce_number(f, v, strict)
         else:
+            if isinstance(v, list | tuple | dict | bool):
+                raise ValueError(f"{f.name}: expected one of {list(f.categories or ())}, got {v!r}")
             sv = str(v).strip()
             assert f.categories is not None
             match = next((c for c in f.categories if c.lower() == sv.lower()), None)
             if match is None:
                 raise ValueError(f"{f.name}: {sv!r} not in {list(f.categories)}")
             out[f.name] = match
-    return out
+    if require:  # checked after the values that were sent, so a bad value is reported first
+        missing = [n for n in spec.required_fields if payload.get(n) is None]
+        if missing:
+            raise ValueError(f"Missing required field(s) for {spec.mode}: {missing}")
+    return out, defaults
+
+
+def _coerce_bool(f: Feature, v: Any, strict: bool) -> bool:
+    if isinstance(v, bool | np.bool_):
+        return bool(v)
+    if strict:
+        raise ValueError(f"{f.name}: expected true or false, got {v!r}")
+    if isinstance(v, str):
+        lv = v.strip().lower()
+        if lv in {"1", "true", "yes", "y"}:
+            return True
+        if lv in {"0", "false", "no", "n", ""}:
+            return False
+    if isinstance(v, int | float | np.integer | np.floating) and float(v) in (0.0, 1.0):
+        return bool(v)
+    raise ValueError(f"{f.name}: expected boolean, got {v!r}")
+
+
+def _coerce_number(f: Feature, v: Any, strict: bool) -> float | int:
+    if isinstance(v, bool | np.bool_ | list | tuple | dict) or (strict and isinstance(v, str)):
+        raise ValueError(f"{f.name}: expected number, got {v!r}")
+    try:
+        num = float(v)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{f.name}: expected number, got {v!r}") from exc
+    if num != num or num in (float("inf"), float("-inf")):
+        raise ValueError(f"{f.name}: must be a finite number")
+    if f.kind == "integer" and num != int(num):
+        raise ValueError(f"{f.name}: expected a whole number, got {v!r}")
+    if f.min is not None and num < f.min:
+        raise ValueError(f"{f.name}: {num} is below minimum {f.min}")
+    if f.max is not None and num > f.max:
+        raise ValueError(f"{f.name}: {num} is above maximum {f.max}")
+    return int(num) if f.kind == "integer" else float(num)

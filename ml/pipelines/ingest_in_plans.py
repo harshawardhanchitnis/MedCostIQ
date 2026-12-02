@@ -25,6 +25,7 @@ import pandas as pd
 from pipelines import india_calibration as cal
 from pipelines._common import (
     FIXTURES_DIR,
+    LICENCES,
     PipelineResult,
     base_parser,
     read_provenance,
@@ -254,18 +255,18 @@ def run(output_dir: Path, regenerate: bool = False) -> PipelineResult:
                  "Premiums net of GST.")
         extra = {"plans": int(len(plans)), "base_plans": int((plans.tier == "BASE").sum()),
                  "super_topups": int((plans.tier == "SUPER_TOPUP").sum())}
-        write_parquet(plans, PLANS_PATH, provenance="CALIBRATED_FIXTURE",
+        write_parquet(plans, PLANS_PATH, licence=LICENCES["irdai_synthetic"], provenance="CALIBRATED_FIXTURE",
                       source="MedCostIQ representative IRDAI-style catalog generator", notes=notes, extra=extra)
-        write_parquet(rates, RATES_PATH, provenance="CALIBRATED_FIXTURE",
+        write_parquet(rates, RATES_PATH, licence=LICENCES["irdai_synthetic"], provenance="CALIBRATED_FIXTURE",
                       source="MedCostIQ representative IRDAI-style catalog generator", notes=notes,
                       extra={"rate_rows": int(len(rates))})
     plans = pd.read_parquet(PLANS_PATH)
     rates = pd.read_parquet(RATES_PATH)
     validate(plans, rates)
     notes = read_provenance(PLANS_PATH).get("notes", "")
-    out = write_parquet(plans, output_dir / "in_irdai_plans.parquet", provenance="CALIBRATED_FIXTURE",
+    out = write_parquet(plans, output_dir / "in_irdai_plans.parquet", licence=LICENCES["irdai_synthetic"], provenance="CALIBRATED_FIXTURE",
                         source=f"fixture copy of {PLANS_PATH.name}", notes=notes)
-    write_parquet(rates, output_dir / "in_irdai_rates.parquet", provenance="CALIBRATED_FIXTURE",
+    write_parquet(rates, output_dir / "in_irdai_rates.parquet", licence=LICENCES["irdai_synthetic"], provenance="CALIBRATED_FIXTURE",
                   source=f"fixture copy of {RATES_PATH.name}", notes=notes)
     return PipelineResult("in_plans", out, len(plans), "CALIBRATED_FIXTURE", 0.0, {"rate_rows": len(rates)})
 

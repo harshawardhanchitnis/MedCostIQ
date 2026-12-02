@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pandas as pd
 
@@ -14,7 +16,7 @@ __all__ = ["compute_drift", "drift_status", "psi", "synthetic_shift", "frame_fro
 def frame_from_reference(spec: ModeSpec, reference: dict, n: int = 400, seed: int = 0) -> pd.DataFrame:
     """Draw a realistic input frame from stored reference statistics (no raw training rows needed)."""
     rng = np.random.default_rng(seed)
-    cols = {}
+    cols: dict[str, Any] = {}
     for f in spec.features:
         ref = reference.get(f.name)
         if ref is None:

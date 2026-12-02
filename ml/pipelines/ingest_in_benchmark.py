@@ -16,7 +16,16 @@ from pathlib import Path
 import pandas as pd
 
 from medcostiq_ml.contracts import IN_BENCHMARK_SCHEMA
-from pipelines._common import FIXTURES_DIR, PROCESSED_DIR, RAW_DIR, PipelineResult, base_parser, timed, write_parquet
+from pipelines._common import (
+    FIXTURES_DIR,
+    LICENCES,
+    PROCESSED_DIR,
+    RAW_DIR,
+    PipelineResult,
+    base_parser,
+    timed,
+    write_parquet,
+)
 
 RENAME = {
     "Age": "age", "Diabetes": "diabetes", "BloodPressureProblems": "blood_pressure_problems",
@@ -49,12 +58,12 @@ def run(source: str = "fixtures", input_csv: Path | None = None, output_dir: Pat
         path = input_csv or DEFAULT_RAW
         df = clean(pd.read_csv(path))
         src = "Kaggle 'Medical Insurance Premium Prediction' (Medicalpremium.csv, Tejashvi) via public GitHub mirrors"
-        write_parquet(df, FIXTURE, provenance="PUBLIC_DATASET", source=src, inputs=[path],
+        write_parquet(df, FIXTURE, licence=LICENCES["medicalpremium"], provenance="PUBLIC_DATASET", source=src, inputs=[path],
                       notes="Byte-identical across 3 independent mirrors (sha256 of LF-normalised CSV 9e864bb3c30f7905...)")
     else:
         df = IN_BENCHMARK_SCHEMA.validate(pd.read_parquet(FIXTURE))
         src = "committed fixture"
-    out = write_parquet(df, output_dir / "in_benchmark_clean.parquet", provenance="PUBLIC_DATASET", source=src,
+    out = write_parquet(df, output_dir / "in_benchmark_clean.parquet", licence=LICENCES["medicalpremium"], provenance="PUBLIC_DATASET", source=src,
                         inputs=[FIXTURE])
     return PipelineResult("ingest_in_benchmark", out, len(df), "PUBLIC_DATASET", 0.0, {})
 

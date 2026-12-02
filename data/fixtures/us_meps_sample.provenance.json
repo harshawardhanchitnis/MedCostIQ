@@ -3,6 +3,7 @@
   "rows": 4004,
   "columns": [
     "person_id",
+    "respondent_id",
     "survey_year",
     "age",
     "sex",
@@ -34,9 +35,10 @@
     "other_expenditure"
   ],
   "data_provenance": "OFFICIAL_SAMPLE",
-  "source": "Stratified 4,000-person subsample of AHRQ MEPS HC-243 + HC-251 (public domain)",
+  "source": "Stratified 4,000-person-year subsample of AHRQ MEPS HC-243 + HC-251 (public domain)",
+  "licence": "Public domain (U.S. Government work, AHRQ MEPS). AHRQ asks users to cite MEPS and not to attempt to identify individuals.",
   "notes": "Spend-decile + zero-spend stratified; values identical to official microdata after harmonisation",
-  "generated_at": "2026-11-28T02:57:56+00:00",
+  "generated_at": "2026-12-02T11:18:06+00:00",
   "inputs": [
     {
       "file": "h243.dta",
@@ -52,5 +54,8 @@
     "2023": 549.084,
     "2026": 592.86
   },
-  "target_year": 2026
+  "target_year": 2026,
+  "person_years": 4004,
+  "distinct_respondents": 3923,
+  "respondents_in_both_years": 81
 }

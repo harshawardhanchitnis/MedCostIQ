@@ -16,6 +16,7 @@
   ],
   "data_provenance": "PUBLIC_DATASET",
   "source": "Kaggle 'Medical Insurance Premium Prediction' (Medicalpremium.csv, Tejashvi) via public GitHub mirrors",
+  "licence": "CC0 1.0 Public Domain (Kaggle tejashvi14/medical-insurance-premium-prediction).",
   "notes": "Byte-identical across 3 independent mirrors (sha256 of LF-normalised CSV 9e864bb3c30f7905...)",
   "generated_at": "2026-11-28T02:59:05+00:00",
   "inputs": [

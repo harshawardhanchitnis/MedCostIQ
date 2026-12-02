@@ -11,7 +11,7 @@ from __future__ import annotations
 import pandas as pd
 
 from medcostiq_ml.contracts import LEGACY_SCHEMA
-from pipelines._common import FIXTURES_DIR, LEGACY_DIR, PipelineResult, base_parser, timed, write_parquet
+from pipelines._common import FIXTURES_DIR, LEGACY_DIR, LICENCES, PipelineResult, base_parser, timed, write_parquet
 
 OUTPUT = FIXTURES_DIR / "us_legacy_clean.parquet"
 
@@ -41,7 +41,7 @@ def run(source: str = "fixtures", input_dir=None, output_dir=None) -> PipelineRe
     raw_path = (input_dir / "insurance.csv") if input_dir else LEGACY_DIR / "insurance.csv"
     df, removed = clean(load_raw(raw_path))
     out = write_parquet(
-        df, OUTPUT, provenance="PUBLIC_DATASET",
+        df, OUTPUT, licence=LICENCES["legacy_insurance"], provenance="PUBLIC_DATASET",
         source="legacy/insurance.csv (Brett Lantz, Machine Learning with R; Kaggle 'Medical Cost Personal Datasets')",
         notes=f"exact duplicate rows removed: {removed}", inputs=[raw_path],
         extra={"duplicates_removed": removed, "rows_raw": int(len(df) + removed)},

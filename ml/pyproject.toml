@@ -39,3 +39,10 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.13"
+# scikit-learn, pandas, lightgbm and friends ship without type stubs
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_redundant_casts = true

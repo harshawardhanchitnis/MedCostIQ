@@ -39,7 +39,9 @@ Raw downloads live in `data/raw/` (git-ignored). Every processed or fixture parq
 ### US-3 · Legacy `insurance.csv` (Medical Cost Personal Datasets)
 * Origin: Brett Lantz, *Machine Learning with R* (Packt); redistributed on Kaggle as "Medical Cost Personal
   Datasets" (Miri Choi). It is simulated teaching data based on US Census demographics, not real claims.
-  License as listed on Kaggle (Open Database License for the database).
+  Licence (Kaggle dataset API, checked 2 December 2026): "Database: Open Database, Contents: Database Contents",
+  i.e. the Open Database License (ODbL) 1.0 for the database and the Database Contents License for its contents.
+  Redistribution is allowed with attribution and share-alike.
 * Use: `US_BENCHMARK_6F`, plus the before/after benchmark against the original notebook.
 * Preserved byte-for-byte in `legacy/insurance.csv`. Deduplicated copy (1,338 → 1,337 rows):
   `data/fixtures/us_legacy_clean.parquet` (`PUBLIC_DATASET`).
@@ -57,11 +59,18 @@ Raw downloads live in `data/raw/` (git-ignored). Every processed or fixture parq
   `ml/pipelines/ingest_in_nss.py --input-dir <folder>` harmonises the files once you download them yourself.
 * Committed fixture `data/fixtures/in_nss_sample.parquet` is **synthetic** (`CALIBRATED_FIXTURE`). It was generated
   to match the published NSS 75th Round key indicators (hospitalisation rates, public vs. private cost per case,
-  rural/urban split, insurance coverage) and inflated to 2026 INR. See `ml/pipelines/india_calibration.py` for
-  every constant and its source. It is **not** NSS microdata and makes no claim about individual households.
+  rural/urban split, insurance coverage) and inflated to 2026 INR. Every constant cites its Statement and page in
+  the official report (MoSPI, *Key Indicators of Social Consumption in India: Health*, KI_Health_75th_Final.pdf);
+  see `ml/pipelines/india_calibration.py` and the generated comparison in `docs/NSS_GENERATOR_VALIDATION.md`.
+  It is **not** NSS microdata and makes no claim about individual households.
 
 ### IN-2 · Ayushman Bharat PM-JAY Health Benefit Package (HBP) rates
 * Publisher: National Health Authority (NHA), Government of India; state copies are published by State Health Agencies.
+* Copy used: the NHA HBP 2022 Annexure-1 as hosted by IndiaSpend (`indiaspend.com/h-library/hbp-2022-1.pdf`), with the
+  Tier-3 column cross-checked against the Nagaland State Health Agency's published schedule. NHA's own file
+  (`nha.gov.in/img/resources/HBP2022.pdf`) blocks automated download. To switch to it, download it in a browser into
+  a folder and run `python -m pipelines.ingest_in_pmjay --source live --input-dir <folder>`; the parser was written
+  for the Annexure-1 layout and has not yet been run on NHA's own file.
 * Use: `data/fixtures/in_pmjay_hbp_sample.parquet` procedure reference (Tier-1/2/3 public package rates) and the
   `india_procedure_rates` table. Source files and parsing notes are recorded in the parquet's provenance sidecar.
   The private-hospital multipliers are documented benchmark assumptions, not NHA data.
@@ -71,9 +80,8 @@ Raw downloads live in `data/raw/` (git-ignored). Every processed or fixture parq
 * Kaggle needs a login to download, so the committed copy was retrieved from three independent public GitHub
   mirrors whose files were byte-identical (PanyiDong/InsurAutoML, kaiser1999/Financial-Data-Analytics,
   scmlewis/Medical-Insurance-Premium-Prediction).
-* **Licence check needed:** confirm the licence on the Kaggle dataset page before you redistribute
-  `data/fixtures/in_benchmark_sample.parquet` publicly. The pipeline also accepts your own download via
-  `--input-csv`.
+* Licence (Kaggle dataset API, checked 2 December 2026): **CC0 1.0 Public Domain**, so the committed fixture may be
+  redistributed. The pipeline also accepts your own download via `--input-csv`.
 
 ### IN-4 · Representative IRDAI retail health plan catalogue
 * `data/fixtures/in_irdai_plans_sample.parquet` + `in_irdai_rates_sample.parquet` (`CALIBRATED_FIXTURE`).

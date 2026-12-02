@@ -11,6 +11,7 @@
   ],
   "data_provenance": "OFFICIAL_SAMPLE",
   "source": "CMS Exchange PUFs PY2026 (Plan Attributes + Rate PUF), Rating Area 1, standard variant",
+  "licence": "Public domain (U.S. Government work, CMS Exchange Public Use Files).",
   "notes": "",
   "generated_at": "2026-11-28T02:59:10+00:00",
   "inputs": [

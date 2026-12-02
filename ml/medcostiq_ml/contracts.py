@@ -29,7 +29,8 @@ _US_BOOL = {c: Column(bool) for c in (
 
 MEPS_SCHEMA = DataFrameSchema(
     {
-        "person_id": Column(str, unique=True),
+        "person_id": Column(str, unique=True),  # person-year
+        "respondent_id": Column(str),  # MEPS DUPERSID; repeats across the overlapping 2022/2023 panels
         "survey_year": Column(int, Check.isin([2022, 2023])),
         "age": Column(int, Check.in_range(0, 85)),
         "sex": Column(str, Check.isin(["female", "male"])),
