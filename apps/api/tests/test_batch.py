@@ -42,7 +42,7 @@ async def test_us_employer_census_end_to_end(client: httpx.AsyncClient, actuary:
     assert "event: done" in events.text and '"COMPLETED"' in events.text
     qtok = actuary["Authorization"].split()[1]
     ev2 = await client.get(f"/api/v1/batch/jobs/{job_id}/events", params={"access_token": qtok})
-    assert ev2.status_code == 200
+    assert ev2.status_code == 401  # tokens in URLs leak into logs: Authorization header only
     exp = await client.get(f"/api/v1/batch/jobs/{job_id}/export.csv", headers=actuary)
     assert exp.status_code == 200
     out = pd.read_csv(io.BytesIO(exp.content))
@@ -56,7 +56,7 @@ async def test_us_employer_census_end_to_end(client: httpx.AsyncClient, actuary:
     none = await client.post(f"/api/v1/batch/jobs/{job_id}/stop-loss", headers=actuary, json={})
     assert none.status_code == 422
     jobs = (await client.get("/api/v1/batch/jobs", params={"market": "US"}, headers=actuary)).json()
-    assert jobs[0]["id"] == job_id
+    assert jobs["items"][0]["id"] == job_id and jobs["total"] == 1
 
 
 async def test_india_gmc_census_end_to_end(client: httpx.AsyncClient, actuary: dict[str, str]) -> None:
@@ -119,13 +119,16 @@ async def test_job_fails_on_invalid_rows_and_export_blocked(client: httpx.AsyncC
     assert '"FAILED"' in ev.text
 
 
-async def test_formula_injection_sanitised_in_export(client: httpx.AsyncClient, actuary: dict[str, str]) -> None:
+async def test_export_carries_no_uploaded_text(client: httpx.AsyncClient, actuary: dict[str, str]) -> None:
+    # member ids are pseudonymised before storage, so no uploaded string (formula or identifier) reaches the export;
+    # the formula guard itself is covered in test_analytics_units
     df = pd.DataFrame({"member_id": ["=HYPERLINK(\"http://evil\")", "+1+1", "@SUM(A1)", "-2", "SAFE"],
                        "relationship": ["EMPLOYEE"] * 5, "age": [30, 31, 32, 33, 34]})
     r = await upload(client, actuary, csv_bytes(df), "US", "US_BENCHMARK_6F")
     exp = await client.get(f"/api/v1/batch/jobs/{r.json()['id']}/export.csv", headers=actuary)
     out = pd.read_csv(io.BytesIO(exp.content), dtype=str)
-    assert list(out["member_id"]) == ["'=HYPERLINK(\"http://evil\")", "'+1+1", "'@SUM(A1)", "'-2", "SAFE"]
+    assert all(m.startswith("M-") for m in out["member_id"]) and out["member_id"].nunique() == 5
+    assert not any(tok in exp.text for tok in ("HYPERLINK", "+1+1", "@SUM", "SAFE"))
 
 
 async def test_templates_and_rbac_on_other_jobs(client: httpx.AsyncClient, actuary: dict[str, str],
@@ -135,12 +138,10 @@ async def test_templates_and_rbac_on_other_jobs(client: httpx.AsyncClient, actua
     r = await upload(client, actuary, csv_bytes(pd.DataFrame({"age": [30, 40]})), "US", "US_BENCHMARK_6F")
     jid = r.json()["id"]
     assert (await client.get(f"/api/v1/batch/jobs/{jid}", headers=admin)).status_code == 200
-    reg = await client.post("/api/v1/auth/register", json={"email": "act2@medcostiq.dev", "password": "Another1Pass!"})
-    uid = reg.json()["id"]
-    await client.patch(f"/api/v1/admin/users/{uid}/role", json={"role": "ACTUARY"}, headers=admin)
     from conftest import login
+    from test_review_batch import _second_actuary
 
-    other = await login(client, "act2@medcostiq.dev", "Another1Pass!")
+    other = await _second_actuary(client, admin)
     assert (await client.get(f"/api/v1/batch/jobs/{jid}", headers=other)).status_code == 404
     member = await login(client, "member@medcostiq.dev")
     assert (await client.get(f"/api/v1/batch/jobs/{jid}/events", headers=member)).status_code == 403
@@ -150,6 +151,9 @@ async def test_templates_and_rbac_on_other_jobs(client: httpx.AsyncClient, actua
 def test_analytics_units() -> None:
     assert analytics.sanitize_cell("=1+2") == "'=1+2"
     assert analytics.sanitize_cell("\tcmd") == "'\tcmd"
+    for cell in ('=HYPERLINK("http://evil")', "+1+1", "@SUM(A1)", "-2", " =1+1", "\n=1+1"):
+        assert analytics.sanitize_cell(cell) == "'" + cell
+    assert analytics.sanitize_frame(pd.DataFrame({"=x": ["@y", "ok"]})).to_dict(orient="list") == {"'=x": ["'@y", "ok"]}
     assert analytics.sanitize_cell(-5) == -5
     assert analytics.sanitize_cell("ok") == "ok"
     costs = np.array([1.0] * 95 + [100.0] * 5)

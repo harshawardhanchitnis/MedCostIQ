@@ -11,13 +11,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.exceptions import AppError, market_mismatch, not_found
-from ...core.mlbridge import MARKET_CURRENCY, coerce_payload, get_spec
+from ...core.mlbridge import MARKET_CURRENCY, coerce_payload, coerce_payload_report, get_spec
 from ...db.models import InsurancePlan, PredictionRun, Scenario, User
 from ..plans.engines import USBenefitEngine
-from ..plans.service import floater_multiplier_for, get_plan, premium_for
+from ..plans.service import floater_multiplier_for, get_plan, outpatient_share, premium_for
 from .model_service import ModelService, ResolvedModel, validate_market_mode
 from .schemas import DISCLAIMER, CounterfactualRequest, EstimateRequest, HouseholdRequest
-from .simulation import sample_members, summarize
+from .simulation import simulate_members, summarize
 
 TREND = {"US": 0.07, "IN": 0.12}
 
@@ -53,14 +53,20 @@ async def estimate(session: AsyncSession, models: ModelService, req: EstimateReq
         if scenario.market != req.market or scenario.mode != req.mode:
             raise market_mismatch("Scenario market/mode does not match the request")
     resolved = await models.resolve(session, req.market, req.mode)
-    result = await models.predict(resolved, req.inputs, explain=req.explain)
+    # The mode's key fields are required, types are strict, and any defaults used are reported back (APP-22).
+    try:
+        clean, defaults_applied = coerce_payload_report(get_spec(req.mode), req.inputs, require=True)
+    except ValueError as exc:
+        raise AppError(422, str(exc), code="invalid-inputs") from exc
+    result = await models.predict(resolved, clean, explain=req.explain)
     run_id: str | None = None
     if user is not None:
         run = await persist_run(session, user=user, scenario_id=scenario.id if scenario else None, resolved=resolved,
                                 market=req.market, mode=req.mode, result=result)
         run_id = str(run.id)
-    return {**result, "prediction_run_id": run_id, "model_version": resolved.info(),
-            "model_version_id": resolved.info()["id"], "disclaimer": DISCLAIMER[req.market]}
+    return {**result, "defaults_applied": defaults_applied, "prediction_run_id": run_id,
+            "model_version": resolved.info(), "model_version_id": resolved.info()["id"],
+            "disclaimer": DISCLAIMER[req.market]}
 
 
 def auto_levers(mode: str, inputs: dict[str, Any]) -> list[dict[str, Any]]:
@@ -165,11 +171,58 @@ async def _default_floater_plan(session: AsyncSession, region: str | None) -> In
     return floaters[0] if floaters else None
 
 
+def _composition(key: str) -> tuple[int, int] | None:
+    """``"2A+1C"`` -> (2, 1); ``"1A"`` -> (1, 0); anything else -> None."""
+    adults, kids = 0, 0
+    for part in str(key).upper().split("+"):
+        part = part.strip()
+        if part.endswith("A") and part[:-1].isdigit():
+            adults = int(part[:-1])
+        elif part.endswith("C") and part[:-1].isdigit():
+            kids = int(part[:-1])
+        else:
+            return None
+    return (adults, kids) if adults + kids >= 1 else None
+
+
+def floater_table_multiplier(table: dict[str, Any], adults: int, kids: int) -> float | None:
+    """Multiplier for ``adults``/``kids`` from a plan's composition table, extended monotonically.
+
+    Compositions the table lists keep their value. Others are built up from the table by adding members: an extra
+    adult adds the smallest adult step seen in the table (never less than the child step), an extra child adds the
+    smallest child step, and a composition is never cheaper than the one with one adult swapped for a child. So
+    replacing a child with an adult, or adding anyone, can never lower the multiplier. ``None`` if no usable table.
+    """
+    entries = {comp: float(v) for k, v in table.items() if (comp := _composition(k)) is not None}
+    if not entries:
+        return None
+    step_a = [entries[(a + 1, c)] - v for (a, c), v in entries.items() if (a + 1, c) in entries]
+    step_c = [entries[(a, c + 1)] - v for (a, c), v in entries.items() if (a, c + 1) in entries]
+    load_c = max(min(step_c), 0.0) if step_c else 0.3
+    load_a = max(min(step_a), load_c) if step_a else max(load_c, 0.35)
+    n_total = adults + kids
+    f: dict[tuple[int, int], float] = {(1, 0): 1.0, (0, 1): 1.0}
+    for n in range(2, n_total + 1):
+        for a in range(n + 1):
+            c = n - a
+            listed = (a, c) in entries
+            # a listed composition keeps its value (raised only if the table itself is not monotone); others add
+            # the per-member loadings to the next-smaller composition
+            cands = [entries[(a, c)]] if listed else []
+            if a >= 1:
+                cands += [f[(a - 1, c)] + (0.0 if listed else load_a), f[(a - 1, c + 1)]]
+            if c >= 1:
+                cands.append(f[(a, c - 1)] + (0.0 if listed else load_c))
+            f[(a, c)] = max(cands)
+    return f[(adults, kids)]
+
+
 def floater_premium(plan: InsurancePlan, ages: list[int]) -> float:
     """Floater priced on the eldest member's age band.
 
     Uses the plan's composition table (``benefit_rules.floater_multipliers`` e.g. ``{"2A+1C": 2.0}``) when present,
-    otherwise ``base(eldest) × m_n`` with ``m_n = 1 + (m − 1)(1 + 0.35·(n − 2))`` from the rate row multiplier.
+    extended monotonically to compositions it does not list (``floater_table_multiplier``); otherwise
+    ``base(eldest) × m_n`` with ``m_n = 1 + (m − 1)(1 + 0.35·(n − 2))`` from the rate row multiplier.
     """
     eldest = max(ages)
     base = premium_for(plan, eldest)
@@ -178,9 +231,9 @@ def floater_premium(plan: InsurancePlan, ages: list[int]) -> float:
     table = (plan.benefit_rules or {}).get("floater_multipliers") or {}
     adults = sum(1 for a in ages if a >= 18)
     kids = len(ages) - adults
-    key = f"{adults}A" + (f"+{kids}C" if kids else "")
-    if isinstance(table, dict) and key in table:
-        return base * float(table[key])
+    mult = floater_table_multiplier(table, adults, kids) if isinstance(table, dict) else None
+    if mult is not None:
+        return base * mult
     m = floater_multiplier_for(plan, eldest)
     m = m if m > 1 else 1.5
     m_n = 1 + (m - 1) * (1 + 0.35 * max(0, len(ages) - 2))
@@ -194,12 +247,14 @@ async def household(session: AsyncSession, models: ModelService, req: HouseholdR
     resolved = await models.resolve(session, req.market, req.mode)
     members = [m.model_dump() for m in req.members]
     preds = [await models.predict(resolved, m["inputs"], explain=False, kind="household") for m in members]
-    draws = sample_members(preds, req.n_draws, req.seed)
+    draws, flags = simulate_members(preds, req.n_draws, req.seed)
     total = draws.sum(axis=0)
     out: dict[str, Any] = {
         "market": req.market, "currency": MARKET_CURRENCY[req.market], "mode": req.mode,
-        "members": [_member_summary(m, p) for m, p in zip(members, preds, strict=True)],
-        "household": {**summarize(total), "expected_sum": round(sum(float(p["expected_cost"]) for p in preds), 2)},
+        "members": [{**_member_summary(m, p), "inconsistent_quantiles": f}
+                    for m, p, f in zip(members, preds, flags, strict=True)],
+        "household": {**summarize(total), "expected_sum": round(sum(float(p["expected_cost"]) for p in preds), 2),
+                      "inconsistent_quantiles": any(flags)},
         "n_draws": req.n_draws, "model_version": resolved.info(), "disclaimer": DISCLAIMER[req.market],
     }
     if req.market == "US":
@@ -251,12 +306,15 @@ async def household(session: AsyncSession, models: ModelService, req: HouseholdR
         recommendation = "Individual policies are cheaper than a floater for this household."
         savings = floater - sum(indiv)
     si = float((plan.benefit_rules or {}).get("sum_insured") or 0)
-    hosp = total
+    # outpatient spend is not indemnified by hospitalisation cover (same rule as /plans/optimize)
+    op_share = np.array([outpatient_share(p) for p in preds])
+    hosp = (draws * (1.0 - op_share)[:, None]).sum(axis=0)
     out["floater"] = {
         "plan_code": plan.plan_code, "plan_name": plan.plan_name, "floater_sum_insured": si,
         "individual_premiums": [round(x, 2) for x in indiv], "individual_total": round(sum(indiv), 2),
         "floater_premium": round(floater, 2), "split_option": split, "recommendation": recommendation,
         "savings": round(savings, 2), "gst_rate": 0.0,
         "si_exhaustion_probability": round(float(np.mean(hosp > si)) if si > 0 else 0.0, 4),
+        "si_exhaustion_basis": "inpatient spend (outpatient share removed) against the floater sum insured",
     }
     return out

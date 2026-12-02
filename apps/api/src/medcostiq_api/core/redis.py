@@ -1,4 +1,9 @@
-"""Redis client factory with an in-memory (fakeredis) fallback for dev/tests."""
+"""Redis client factory with an in-memory (fakeredis) fallback for development and tests only.
+
+Outside development/test, Settings refuses ``memory://`` and the app passes ``required=True`` (see
+``Settings.redis_required_effective``), so shared rate limits and batch progress never silently become per-process.
+``fakeredis`` is a development dependency; production images do not install it.
+"""
 
 from __future__ import annotations
 
@@ -27,6 +32,9 @@ async def create_redis(url: str, *, required: bool = False) -> tuple[Any, bool]:
 
 
 def _fake() -> Any:
-    import fakeredis
-
+    try:
+        import fakeredis
+    except ImportError as exc:  # pragma: no cover - production images do not ship fakeredis
+        raise RuntimeError("Redis is unreachable and the in-memory fallback (fakeredis, a dev dependency) is not "
+                           "installed; start Redis or install apps/api[dev]") from exc
     return fakeredis.FakeAsyncRedis(decode_responses=True)

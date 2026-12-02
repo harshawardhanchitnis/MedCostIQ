@@ -16,8 +16,9 @@ async def test_scenario_crud_and_pdf(client: httpx.AsyncClient, member: dict[str
     assert sc["latest_prediction"] and sc["latest_prediction"]["expected_cost"] > 0
     sid = sc["id"]
     lst = (await client.get("/api/v1/scenarios", headers=member)).json()
-    assert [s["id"] for s in lst] == [sid]
-    assert (await client.get("/api/v1/scenarios", params={"market": "US"}, headers=member)).json() == []
+    assert [s["id"] for s in lst["items"]] == [sid] and lst["total"] == 1
+    assert lst["items"][0]["latest_prediction"]["expected_cost"] == sc["latest_prediction"]["expected_cost"]
+    assert (await client.get("/api/v1/scenarios", params={"market": "US"}, headers=member)).json()["items"] == []
     got = await client.get(f"/api/v1/scenarios/{sid}", headers=member)
     assert got.status_code == 200 and got.json()["name"] == "Family plan 2026"
     assert (await client.get(f"/api/v1/scenarios/{sid}", headers=actuary)).status_code == 404

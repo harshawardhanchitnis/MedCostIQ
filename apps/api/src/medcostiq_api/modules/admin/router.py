@@ -13,12 +13,17 @@ from ...core.database import get_db
 from ...core.exceptions import AppError, not_found
 from ...core.security import require_admin
 from ...db.models import AuditLog, User
+from ..auth.service import revoke_user_sessions
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
 class RoleUpdate(BaseModel):
     role: Literal["MEMBER", "ACTUARY", "ADMIN"]
+
+
+class StatusUpdate(BaseModel):
+    is_active: bool
 
 
 def user_to_dict(u: User) -> dict[str, Any]:
@@ -56,6 +61,27 @@ async def set_role(user_id: uuid.UUID, body: RoleUpdate, request: Request, sessi
                        resource_id=str(target.id), details={"from": old, "to": body.role, "email": target.email},
                        commit=False)
     await session.commit()
+    return user_to_dict(target)
+
+
+@router.patch("/users/{user_id}/status")
+async def set_status(user_id: uuid.UUID, body: StatusUpdate, request: Request, session: AsyncSession = Depends(get_db),
+                     admin: User = Depends(require_admin)) -> dict[str, Any]:
+    """Deactivate (or reactivate) an account. Deactivation takes effect at once: access tokens of an inactive user are
+    rejected and every refresh-token family is revoked."""
+    target = await session.get(User, user_id)
+    if target is None:
+        raise not_found("User")
+    if target.id == admin.id and not body.is_active:
+        raise AppError(409, "Admins cannot deactivate themselves", code="self-deactivation")
+    if target.is_active != body.is_active:
+        target.is_active = body.is_active
+        if not body.is_active:
+            await revoke_user_sessions(session, target.id)
+        await record_audit(session, request, "admin.user_reactivated" if body.is_active else "admin.user_deactivated",
+                           user=admin, resource_type="user", resource_id=str(target.id),
+                           details={"email": target.email}, commit=False)
+        await session.commit()
     return user_to_dict(target)
 
 

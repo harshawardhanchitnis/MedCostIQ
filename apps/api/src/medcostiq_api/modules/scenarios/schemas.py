@@ -31,3 +31,10 @@ class ScenarioOut(BaseModel):
     notes: str | None
     created_at: datetime
     latest_prediction: dict[str, Any] | None = None
+
+
+class ScenarioPage(BaseModel):
+    items: list[ScenarioOut]
+    total: int
+    limit: int
+    offset: int

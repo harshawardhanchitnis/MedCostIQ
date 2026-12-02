@@ -1,0 +1,755 @@
+{
+ "description": "Real champion outputs (ml/artifacts registry 2026-11-28) used by the APP-04 sampler property tests. Regenerate only when champions change.",
+ "members": [
+  {
+   "source": "review APP-04 repro (US_BENCHMARK_6F, 40y male smoker, BMI 31)",
+   "quantiles": {
+    "p10": 27064.68,
+    "p50": 37552.98,
+    "p80": 38875.73,
+    "p90": 39867.08
+   },
+   "expected_cost": 39151.51
+  },
+  {
+   "source": "US template (3 rows) row 0 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 48.28,
+    "p50": 1195.86,
+    "p80": 3598.48,
+    "p90": 9946.2
+   },
+   "expected_cost": 3880.39
+  },
+  {
+   "source": "US template (3 rows) row 1 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 60.31,
+    "p50": 1381.9,
+    "p80": 4684.46,
+    "p90": 12864.84
+   },
+   "expected_cost": 5552.54
+  },
+  {
+   "source": "US template (3 rows) row 2 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 1.4,
+    "p50": 612.63,
+    "p80": 2201.17,
+    "p90": 4546.12
+   },
+   "expected_cost": 1765.21
+  },
+  {
+   "source": "US fixture (500 rows) row 0 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 86.18,
+    "p50": 3620.77,
+    "p80": 11985.68,
+    "p90": 18011.48
+   },
+   "expected_cost": 9656.27
+  },
+  {
+   "source": "US fixture (500 rows) row 17 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 27.97,
+    "p50": 689.85,
+    "p80": 2470.78,
+    "p90": 6175.7
+   },
+   "expected_cost": 2425.39
+  },
+  {
+   "source": "US fixture (500 rows) row 34 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 123.41,
+    "p50": 1417.27,
+    "p80": 9640.98,
+    "p90": 22188.48
+   },
+   "expected_cost": 7699.49
+  },
+  {
+   "source": "US fixture (500 rows) row 51 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 22.87,
+    "p50": 1186.79,
+    "p80": 5079.13,
+    "p90": 8268.01
+   },
+   "expected_cost": 4050.02
+  },
+  {
+   "source": "US fixture (500 rows) row 68 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 93.94,
+    "p50": 1474.05,
+    "p80": 5038.71,
+    "p90": 12479.94
+   },
+   "expected_cost": 3980.01
+  },
+  {
+   "source": "US fixture (500 rows) row 85 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 527.61,
+    "p50": 3225.17,
+    "p80": 9388.74,
+    "p90": 12779.91
+   },
+   "expected_cost": 7068.76
+  },
+  {
+   "source": "US fixture (500 rows) row 102 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 14.69,
+    "p50": 2546.38,
+    "p80": 9350.24,
+    "p90": 33790.67
+   },
+   "expected_cost": 8456.43
+  },
+  {
+   "source": "US fixture (500 rows) row 119 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 38.72,
+    "p50": 1772.32,
+    "p80": 5826.68,
+    "p90": 13569.03
+   },
+   "expected_cost": 3700.4
+  },
+  {
+   "source": "US fixture (500 rows) row 136 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 111.53,
+    "p50": 1521.33,
+    "p80": 6624.52,
+    "p90": 11883.55
+   },
+   "expected_cost": 4669.84
+  },
+  {
+   "source": "US fixture (500 rows) row 153 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 41.2,
+    "p50": 1590.31,
+    "p80": 5477.37,
+    "p90": 8589.02
+   },
+   "expected_cost": 3955.69
+  },
+  {
+   "source": "US fixture (500 rows) row 170 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 515.67,
+    "p50": 6660.27,
+    "p80": 21372.63,
+    "p90": 61811.83
+   },
+   "expected_cost": 18820.9
+  },
+  {
+   "source": "US fixture (500 rows) row 187 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 1377.71,
+    "p50": 12061.59,
+    "p80": 36382.15,
+    "p90": 55288.05
+   },
+   "expected_cost": 18434.71
+  },
+  {
+   "source": "US fixture (500 rows) row 204 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 52.03,
+    "p50": 684.01,
+    "p80": 3217.64,
+    "p90": 9018.22
+   },
+   "expected_cost": 4180.31
+  },
+  {
+   "source": "US fixture (500 rows) row 221 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 161.22,
+    "p50": 2448.5,
+    "p80": 7510.69,
+    "p90": 16095.18
+   },
+   "expected_cost": 7130.85
+  },
+  {
+   "source": "US fixture (500 rows) row 238 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 28.84,
+    "p50": 684.71,
+    "p80": 3345.03,
+    "p90": 6075.77
+   },
+   "expected_cost": 3614.38
+  },
+  {
+   "source": "US fixture (500 rows) row 255 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 49.34,
+    "p50": 1803.86,
+    "p80": 6060.99,
+    "p90": 9193.96
+   },
+   "expected_cost": 4848.5
+  },
+  {
+   "source": "US fixture (500 rows) row 272 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 37.74,
+    "p50": 903.66,
+    "p80": 4468.4,
+    "p90": 8987.49
+   },
+   "expected_cost": 2608.27
+  },
+  {
+   "source": "US fixture (500 rows) row 289 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 858.0,
+    "p50": 4830.41,
+    "p80": 27856.92,
+    "p90": 58599.89
+   },
+   "expected_cost": 16805.99
+  },
+  {
+   "source": "US fixture (500 rows) row 306 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 175.26,
+    "p50": 2145.33,
+    "p80": 3371.24,
+    "p90": 4145.0
+   },
+   "expected_cost": 4162.05
+  },
+  {
+   "source": "US fixture (500 rows) row 323 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 607.7,
+    "p50": 7965.66,
+    "p80": 16242.77,
+    "p90": 31443.27
+   },
+   "expected_cost": 9835.78
+  },
+  {
+   "source": "US fixture (500 rows) row 340 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 312.73,
+    "p50": 4532.39,
+    "p80": 19538.72,
+    "p90": 34135.68
+   },
+   "expected_cost": 10178.9
+  },
+  {
+   "source": "US fixture (500 rows) row 357 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 13.62,
+    "p50": 899.86,
+    "p80": 2825.56,
+    "p90": 6191.76
+   },
+   "expected_cost": 2584.82
+  },
+  {
+   "source": "US fixture (500 rows) row 374 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 12.21,
+    "p50": 1924.85,
+    "p80": 5596.74,
+    "p90": 10114.7
+   },
+   "expected_cost": 4091.72
+  },
+  {
+   "source": "US fixture (500 rows) row 391 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 55.66,
+    "p50": 1411.75,
+    "p80": 5541.55,
+    "p90": 10311.49
+   },
+   "expected_cost": 3395.17
+  },
+  {
+   "source": "US fixture (500 rows) row 408 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 391.88,
+    "p50": 4090.38,
+    "p80": 14541.62,
+    "p90": 35946.95
+   },
+   "expected_cost": 11363.91
+  },
+  {
+   "source": "US fixture (500 rows) row 425 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 137.79,
+    "p50": 1825.03,
+    "p80": 6837.13,
+    "p90": 15341.01
+   },
+   "expected_cost": 6537.41
+  },
+  {
+   "source": "US fixture (500 rows) row 442 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 105.22,
+    "p50": 2048.81,
+    "p80": 6286.76,
+    "p90": 11167.83
+   },
+   "expected_cost": 4324.43
+  },
+  {
+   "source": "US fixture (500 rows) row 459 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 10.96,
+    "p50": 602.18,
+    "p80": 1813.35,
+    "p90": 2410.81
+   },
+   "expected_cost": 1781.52
+  },
+  {
+   "source": "US fixture (500 rows) row 476 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 658.22,
+    "p80": 3716.18,
+    "p90": 6998.87
+   },
+   "expected_cost": 2983.56
+  },
+  {
+   "source": "US fixture (500 rows) row 493 (US_CLINICAL_MEPS:lightgbm:2026.11.28)",
+   "quantiles": {
+    "p10": 106.97,
+    "p50": 1258.62,
+    "p80": 5402.63,
+    "p90": 11969.95
+   },
+   "expected_cost": 3503.76
+  },
+  {
+   "source": "IN template (3 rows) row 0 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 2143.04,
+    "p80": 8032.21,
+    "p90": 12754.63
+   },
+   "expected_cost": 7404.54
+  },
+  {
+   "source": "IN template (3 rows) row 1 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 1772.54,
+    "p80": 4849.95,
+    "p90": 12546.16
+   },
+   "expected_cost": 4900.31
+  },
+  {
+   "source": "IN template (3 rows) row 2 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 4.3,
+    "p50": 13411.59,
+    "p80": 56053.74,
+    "p90": 79905.19
+   },
+   "expected_cost": 39033.28
+  },
+  {
+   "source": "IN fixture (500 rows) row 0 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.46,
+    "p50": 677.72,
+    "p80": 3742.5,
+    "p90": 9478.75
+   },
+   "expected_cost": 2764.84
+  },
+  {
+   "source": "IN fixture (500 rows) row 17 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 587.12,
+    "p80": 973.24,
+    "p90": 1703.51
+   },
+   "expected_cost": 876.87
+  },
+  {
+   "source": "IN fixture (500 rows) row 34 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 2802.63,
+    "p80": 9357.65,
+    "p90": 17326.78
+   },
+   "expected_cost": 11158.12
+  },
+  {
+   "source": "IN fixture (500 rows) row 51 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 615.75,
+    "p80": 4833.46,
+    "p90": 21923.76
+   },
+   "expected_cost": 4661.86
+  },
+  {
+   "source": "IN fixture (500 rows) row 68 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 15.54,
+    "p50": 7541.5,
+    "p80": 46974.04,
+    "p90": 67663.9
+   },
+   "expected_cost": 31864.14
+  },
+  {
+   "source": "IN fixture (500 rows) row 85 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 360.85,
+    "p80": 4192.01,
+    "p90": 10542.14
+   },
+   "expected_cost": 2475.0
+  },
+  {
+   "source": "IN fixture (500 rows) row 102 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 1419.35,
+    "p80": 6472.94,
+    "p90": 10689.1
+   },
+   "expected_cost": 5811.87
+  },
+  {
+   "source": "IN fixture (500 rows) row 119 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 255.5,
+    "p80": 827.89,
+    "p90": 2382.55
+   },
+   "expected_cost": 2062.79
+  },
+  {
+   "source": "IN fixture (500 rows) row 136 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 921.92,
+    "p80": 3569.97,
+    "p90": 4125.52
+   },
+   "expected_cost": 3774.36
+  },
+  {
+   "source": "IN fixture (500 rows) row 153 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 751.51,
+    "p80": 6446.7,
+    "p90": 9524.58
+   },
+   "expected_cost": 4766.35
+  },
+  {
+   "source": "IN fixture (500 rows) row 170 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 626.66,
+    "p80": 4154.19,
+    "p90": 8057.22
+   },
+   "expected_cost": 4021.02
+  },
+  {
+   "source": "IN fixture (500 rows) row 187 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 234.2,
+    "p80": 2803.19,
+    "p90": 3812.67
+   },
+   "expected_cost": 2826.05
+  },
+  {
+   "source": "IN fixture (500 rows) row 204 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.33,
+    "p50": 2263.8,
+    "p80": 8662.16,
+    "p90": 16608.27
+   },
+   "expected_cost": 8038.11
+  },
+  {
+   "source": "IN fixture (500 rows) row 221 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 968.96,
+    "p80": 3968.76,
+    "p90": 8231.04
+   },
+   "expected_cost": 1960.88
+  },
+  {
+   "source": "IN fixture (500 rows) row 238 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 982.22,
+    "p80": 3003.53,
+    "p90": 10680.02
+   },
+   "expected_cost": 3794.88
+  },
+  {
+   "source": "IN fixture (500 rows) row 255 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 0.0,
+    "p80": 2609.3,
+    "p90": 4141.74
+   },
+   "expected_cost": 2746.37
+  },
+  {
+   "source": "IN fixture (500 rows) row 272 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 8.52,
+    "p50": 2637.45,
+    "p80": 12305.95,
+    "p90": 20182.65
+   },
+   "expected_cost": 6265.03
+  },
+  {
+   "source": "IN fixture (500 rows) row 289 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 1723.55,
+    "p80": 6217.49,
+    "p90": 9670.81
+   },
+   "expected_cost": 4420.94
+  },
+  {
+   "source": "IN fixture (500 rows) row 306 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 1202.95,
+    "p80": 10229.76,
+    "p90": 20415.03
+   },
+   "expected_cost": 5368.73
+  },
+  {
+   "source": "IN fixture (500 rows) row 323 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 1163.95,
+    "p80": 6421.0,
+    "p90": 9636.63
+   },
+   "expected_cost": 4288.02
+  },
+  {
+   "source": "IN fixture (500 rows) row 340 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 60.31,
+    "p80": 2015.3,
+    "p90": 3705.4
+   },
+   "expected_cost": 2018.63
+  },
+  {
+   "source": "IN fixture (500 rows) row 357 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 249.03,
+    "p80": 574.49,
+    "p90": 805.58
+   },
+   "expected_cost": 724.33
+  },
+  {
+   "source": "IN fixture (500 rows) row 374 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 1612.26,
+    "p80": 6969.66,
+    "p90": 8070.71
+   },
+   "expected_cost": 4160.79
+  },
+  {
+   "source": "IN fixture (500 rows) row 391 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 727.88,
+    "p80": 4888.78,
+    "p90": 8269.97
+   },
+   "expected_cost": 2622.68
+  },
+  {
+   "source": "IN fixture (500 rows) row 408 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 938.32,
+    "p80": 6764.5,
+    "p90": 10925.47
+   },
+   "expected_cost": 3301.87
+  },
+  {
+   "source": "IN fixture (500 rows) row 425 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 180.76,
+    "p80": 2847.72,
+    "p90": 6669.99
+   },
+   "expected_cost": 2778.23
+  },
+  {
+   "source": "IN fixture (500 rows) row 442 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 1238.35,
+    "p80": 8078.0,
+    "p90": 14546.44
+   },
+   "expected_cost": 6623.14
+  },
+  {
+   "source": "IN fixture (500 rows) row 459 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 693.34,
+    "p80": 6357.58,
+    "p90": 9267.33
+   },
+   "expected_cost": 2312.22
+  },
+  {
+   "source": "IN fixture (500 rows) row 476 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 398.54,
+    "p80": 3546.69,
+    "p90": 5635.72
+   },
+   "expected_cost": 2439.9
+  },
+  {
+   "source": "IN fixture (500 rows) row 493 (IN_CLINICAL_NSS:blend:2026.11.28)",
+   "quantiles": {
+    "p10": 42.64,
+    "p50": 10010.44,
+    "p80": 54132.94,
+    "p90": 96306.59
+   },
+   "expected_cost": 24164.15
+  },
+  {
+   "source": "US web starter household member 0",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 24.82,
+    "p80": 2075.45,
+    "p90": 4264.71
+   },
+   "expected_cost": 2529.84
+  },
+  {
+   "source": "US web starter household member 1",
+   "quantiles": {
+    "p10": 3.02,
+    "p50": 1096.09,
+    "p80": 5505.98,
+    "p90": 14348.01
+   },
+   "expected_cost": 4114.3
+  },
+  {
+   "source": "US web starter household member 2",
+   "quantiles": {
+    "p10": 9.25,
+    "p50": 811.88,
+    "p80": 2471.44,
+    "p90": 4367.3
+   },
+   "expected_cost": 2400.98
+  },
+  {
+   "source": "US web starter household member 3",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 1691.11,
+    "p80": 10200.37,
+    "p90": 16906.09
+   },
+   "expected_cost": 5909.99
+  },
+  {
+   "source": "IN web starter household member 0",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 935.21,
+    "p80": 3828.63,
+    "p90": 7169.92
+   },
+   "expected_cost": 3474.02
+  },
+  {
+   "source": "IN web starter household member 1",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 1087.86,
+    "p80": 4291.35,
+    "p90": 8611.38
+   },
+   "expected_cost": 3329.16
+  },
+  {
+   "source": "IN web starter household member 2",
+   "quantiles": {
+    "p10": 0.0,
+    "p50": 331.92,
+    "p80": 2730.76,
+    "p90": 4446.7
+   },
+   "expected_cost": 2165.35
+  },
+  {
+   "source": "IN web starter household member 3",
+   "quantiles": {
+    "p10": 3.58,
+    "p50": 14309.23,
+    "p80": 63748.18,
+    "p90": 84255.31
+   },
+   "expected_cost": 31665.75
+  }
+ ]
+}

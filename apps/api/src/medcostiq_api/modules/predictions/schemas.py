@@ -36,8 +36,17 @@ class EstimateResponse(BaseModel):
     currency: str
     expected_cost: float
     quantiles: dict[str, float]
+    #: calibrated chance of no spend in the year (zero-inflated suites only; P10 is zero for most people there)
+    zero_spend_probability: float | None = None
+    #: true when the expected cost lies outside the person's own P10-P90 band
+    estimate_outside_band: bool = False
+    #: where the expected cost sits among *predicted* costs for people in the training data
     risk_tier: str
+    risk_percentile: float | None = None
+    risk_tier_basis: str = "predicted_cost_distribution"
     service_breakdown: list[dict[str, Any]] = Field(default_factory=list)
+    #: input fields that were not sent and were filled with the documented default
+    defaults_applied: list[str] = Field(default_factory=list)
     prediction_run_id: str | None = None
     model_version: dict[str, Any]
     disclaimer: str
@@ -68,4 +77,4 @@ class HouseholdRequest(BaseModel):
     members: list[HouseholdMemberIn] = Field(min_length=1, max_length=10)
     plan_code: str | None = None
     n_draws: int = Field(default=1000, ge=100, le=20000)
-    seed: int = 7
+    seed: int = Field(default=7, ge=0, le=2**32 - 1)  # numpy's default_rng rejects negative seeds

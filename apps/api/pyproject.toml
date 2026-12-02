@@ -19,7 +19,6 @@ dependencies = [
   "aiosqlite>=0.20",
   "alembic>=1.13",
   "redis>=5.0",
-  "fakeredis>=2.23",
   "arq>=0.26",
   "pwdlib[argon2]>=0.2",
   "pyjwt>=2.9",
@@ -36,7 +35,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.11"]
+# fakeredis backs the in-memory Redis used by tests and Redis-less local development only
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.11", "fakeredis>=2.23",
+       "pyyaml>=6"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -46,6 +47,9 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-q"
+markers = [
+  "postgres: needs a real PostgreSQL (TEST_POSTGRES_URL) and Redis (TEST_REDIS_URL); skipped when they are unset",
+]
 filterwarnings = [
   "ignore::DeprecationWarning",
   "ignore:Dialect sqlite\\+aiosqlite does \\*not\\* support Decimal:sqlalchemy.exc.SAWarning",

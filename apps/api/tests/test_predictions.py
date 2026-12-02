@@ -58,8 +58,9 @@ async def test_estimate_scenario_ownership(client: httpx.AsyncClient, member: di
     sc = await client.post("/api/v1/scenarios", headers=member, json={
         "name": "Mine", "market": "US", "mode": "US_BENCHMARK_6F", "inputs": {"age": 30}, "run_estimate": False})
     sid = sc.json()["id"]
+    full = {"age": 31, "sex": "male", "bmi": 27.0, "children": 0, "smoker": False, "region": "northeast"}
     ok = await client.post("/api/v1/predictions/estimate", headers=member,
-                           json={"market": "US", "mode": "US_BENCHMARK_6F", "inputs": {"age": 31}, "scenario_id": sid})
+                           json={"market": "US", "mode": "US_BENCHMARK_6F", "inputs": full, "scenario_id": sid})
     assert ok.status_code == 200
     other = await client.post("/api/v1/predictions/estimate", headers=actuary,
                               json={"market": "US", "mode": "US_BENCHMARK_6F", "inputs": {}, "scenario_id": sid})
@@ -161,7 +162,9 @@ def test_simulation_sampler_properties() -> None:
     q = {"p10": 100.0, "p50": 2000.0, "p80": 8000.0, "p90": 15000.0}
     u = np.array([0.0, 0.1, 0.5, 0.8, 0.9, 0.99])
     x = inverse_cdf(u, q)
-    assert x[0] == 0 and x[1] == pytest.approx(100) and x[2] == pytest.approx(2000) and x[4] == pytest.approx(15000)
+    # APP-04: the lower tail starts at a floor derived from P10 (P10 * (P10/P50)^0.25), not at zero
+    assert x[0] == pytest.approx(100 * (100 / 2000) ** 0.25)
+    assert x[1] == pytest.approx(100) and x[2] == pytest.approx(2000) and x[4] == pytest.approx(15000)
     assert x[5] > 15000
     rng = np.random.default_rng(0)
     s = sample_spend(q, 6000.0, 20000, rng)
@@ -173,3 +176,21 @@ def test_simulation_sampler_properties() -> None:
     assert tiny.max() >= 0
     assert sample_members([], 10, 1).shape == (0, 10)
     assert summarize(np.array([]))["mean"] == 0.0
+
+
+async def test_estimate_requires_key_fields_and_reports_defaults(client: httpx.AsyncClient) -> None:
+    """APP-22: an empty request is refused, wrong types are refused, and filled-in defaults are reported."""
+    r = await client.post("/api/v1/predictions/estimate", json={"market": "US", "mode": "US_CLINICAL_MEPS", "inputs": {}})
+    assert r.status_code == 422 and "Missing required" in r.json()["detail"]
+    r = await client.post("/api/v1/predictions/estimate",
+                          json={"market": "US", "mode": "US_CLINICAL_MEPS", "inputs": {"age": 40.6, "sex": "male"}})
+    assert r.status_code == 422 and "whole number" in r.json()["detail"]
+    r = await client.post("/api/v1/predictions/estimate",
+                          json={"market": "US", "mode": "US_CLINICAL_MEPS",
+                                "inputs": {"age": 40, "sex": "male", "diabetes": [1]}})
+    assert r.status_code == 422
+    r = await client.post("/api/v1/predictions/estimate",
+                          json={"market": "US", "mode": "US_CLINICAL_MEPS", "inputs": {"age": 40, "sex": "male"}})
+    assert r.status_code == 200
+    body = r.json()
+    assert "diabetes" in body["defaults_applied"] and "age" not in body["defaults_applied"]

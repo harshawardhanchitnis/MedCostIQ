@@ -1,28 +1,60 @@
 from __future__ import annotations
 
+import shutil
+from pathlib import Path
 from typing import Any
 
+import fakeredis
 import httpx
 import jwt
 import pytest
 
-from conftest import PASSWORD, login
+from conftest import PASSWORD, login, make_settings
+from medcostiq_api.core.config import Settings
+from medcostiq_api.main import create_app
+
+
+# Every test in this module runs on SQLite and, under ``pytest -m postgres`` (CI job api-postgres), on a real
+# PostgreSQL + Redis: row locks, the append-only audit trigger and timezone handling differ between the two.
+@pytest.fixture(params=["sqlite", pytest.param("postgres", marks=pytest.mark.postgres)])
+def settings(request: pytest.FixtureRequest, tmp_path: Path, template_db: Path) -> Settings:
+    if request.param == "postgres":
+        import os
+
+        url = request.getfixturevalue("pg_url")
+        return make_settings(tmp_path, tmp_path / "unused.db", database_url=url,
+                             redis_url=os.environ.get("TEST_REDIS_URL", "memory://"))
+    db = tmp_path / "test.db"
+    shutil.copy(template_db, db)
+    return make_settings(tmp_path, db)
+
+
+@pytest.fixture
+async def app(settings: Settings, registry: Any) -> Any:
+    real_redis = settings.database_url.startswith("postgresql")
+    application = create_app(settings, registry=registry,
+                             redis=None if real_redis else fakeredis.FakeAsyncRedis(decode_responses=True))
+    async with application.router.lifespan_context(application):
+        if real_redis:
+            await application.state.redis.flushdb()
+        yield application
 
 
 async def test_register_login_me_and_audit(client: httpx.AsyncClient, admin: dict[str, str]) -> None:
     r = await client.post("/api/v1/auth/register", json={"email": "New.User@Example.com", "password": "Sup3rSecret!x",
                                                           "full_name": "New User", "preferred_market": "IN"})
-    assert r.status_code == 201, r.text
-    body = r.json()
-    assert body["email"] == "new.user@example.com" and body["role"] == "MEMBER" and body["preferred_market"] == "IN"
+    assert r.status_code == 202, r.text
+    # an existing e-mail gets exactly the same answer (no account enumeration through this endpoint)
     dup = await client.post("/api/v1/auth/register", json={"email": "new.user@example.com", "password": "Sup3rSecret!x"})
-    assert dup.status_code == 409 and dup.headers["content-type"].startswith("application/problem+json")
+    assert dup.status_code == 202 and dup.json() == r.json()
     headers = await login(client, "new.user@example.com", "Sup3rSecret!x")
     me = await client.get("/api/v1/auth/me", headers=headers)
-    assert me.status_code == 200 and me.json()["email"] == "new.user@example.com"
+    body = me.json()
+    assert me.status_code == 200 and body["email"] == "new.user@example.com"
+    assert body["role"] == "MEMBER" and body["preferred_market"] == "IN"
     logs = await client.get("/api/v1/admin/audit-logs", params={"q": "new.user"}, headers=admin)
     actions = {i["action"] for i in logs.json()["items"]}
-    assert {"auth.register", "auth.login"} <= actions
+    assert {"auth.register", "auth.register_existing", "auth.login"} <= actions
 
 
 @pytest.mark.parametrize("pw", ["short1", "allletterspassword", "1234567890123"])
@@ -50,11 +82,18 @@ async def test_access_token_claims_and_cookie(client: httpx.AsyncClient, setting
 async def test_concurrent_refresh_within_grace_is_not_theft(client: httpx.AsyncClient) -> None:
     await client.post("/api/v1/auth/login", json={"email": "member@medcostiq.dev", "password": PASSWORD})
     first = client.cookies.get("mciq_refresh")
-    assert (await client.post("/api/v1/auth/refresh")).status_code == 200
-    # a second tab / parallel request replays the just-rotated token a moment later: tolerated, family stays alive
+    rotated = await client.post("/api/v1/auth/refresh")
+    assert rotated.status_code == 200
+    second = rotated.cookies.get("mciq_refresh")
+    # a second tab / parallel request replays the just-rotated token a moment later: it is handed the successor
+    # that was already issued (no new token, so the family never forks)
+    client.cookies.clear()
     client.cookies.set("mciq_refresh", first, path="/api/v1/auth")
     again = await client.post("/api/v1/auth/refresh")
     assert again.status_code == 200, again.text
+    assert again.cookies.get("mciq_refresh") == second
+    client.cookies.clear()
+    client.cookies.set("mciq_refresh", second, path="/api/v1/auth")
     assert (await client.post("/api/v1/auth/refresh")).status_code == 200
 
 

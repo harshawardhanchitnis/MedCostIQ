@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 from typing import Any
 
 from fastapi import Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.audit import record_audit
@@ -37,8 +38,23 @@ async def latest_run(session: AsyncSession, scenario_id: uuid.UUID) -> Predictio
     )).scalar_one_or_none()
 
 
+async def latest_runs(session: AsyncSession, scenario_ids: list[uuid.UUID]) -> dict[uuid.UUID, PredictionRun]:
+    """Latest run of each scenario in one query (window function), instead of one query per scenario."""
+    if not scenario_ids:
+        return {}
+    ranked = (select(PredictionRun.id, func.row_number().over(
+        partition_by=PredictionRun.scenario_id, order_by=PredictionRun.created_at.desc()).label("rn"))
+        .where(PredictionRun.scenario_id.in_(scenario_ids)).subquery())
+    runs = (await session.execute(select(PredictionRun).join(ranked, PredictionRun.id == ranked.c.id)
+                                  .where(ranked.c.rn == 1))).scalars().all()
+    return {r.scenario_id: r for r in runs if r.scenario_id is not None}
+
+
 async def to_out(session: AsyncSession, sc: Scenario) -> dict[str, Any]:
-    run = await latest_run(session, sc.id)
+    return scenario_dict(sc, await latest_run(session, sc.id))
+
+
+def scenario_dict(sc: Scenario, run: PredictionRun | None) -> dict[str, Any]:
     return {
         "id": sc.id, "name": sc.name, "market": sc.market, "currency": sc.currency, "mode": sc.mode,
         "inputs": sc.input_payload, "notes": sc.notes, "created_at": sc.created_at,
@@ -57,6 +73,11 @@ async def create(session: AsyncSession, models: ModelService, request: Request, 
         members = [(m, coerce_payload(spec, m.inputs)) for m in body.members]
     except ValueError as exc:
         raise AppError(422, str(exc), code="invalid-inputs")
+    # predict before writing anything: a model failure must not leave a half-saved scenario behind
+    estimate = None
+    if body.run_estimate:
+        resolved = await models.resolve(session, body.market, body.mode)
+        estimate = (resolved, await models.predict(resolved, inputs, explain=True, kind="scenario"))
     sc = Scenario(user_id=user.id, name=body.name, market=body.market, currency=MARKET_CURRENCY[body.market],
                   mode=body.mode, input_payload=inputs, notes=body.notes,
                   members=[HouseholdMember(relationship_type=m.relationship, name=m.name, input_payload=mi)
@@ -65,14 +86,14 @@ async def create(session: AsyncSession, models: ModelService, request: Request, 
     await session.flush()
     await record_audit(session, request, "scenario.create", user=user, resource_type="scenario",
                        resource_id=str(sc.id), market=sc.market, commit=False)
-    await session.commit()
-    if body.run_estimate:
-        resolved = await models.resolve(session, body.market, body.mode)
-        result = await models.predict(resolved, inputs, explain=True, kind="scenario")
-        await persist_run(session, user=user, scenario_id=sc.id, resolved=resolved, market=body.market,
-                          mode=body.mode, result=result)
-    await session.refresh(sc)
-    return await to_out(session, sc)
+    run = None
+    if estimate is not None:
+        # persist_run commits: the scenario, its audit row and its first run are written in one transaction
+        run = await persist_run(session, user=user, scenario_id=sc.id, resolved=estimate[0], market=body.market,
+                                mode=body.mode, result=estimate[1])
+    else:
+        await session.commit()
+    return scenario_dict(sc, run)
 
 
 async def get_owned(session: AsyncSession, user: User, scenario_id: uuid.UUID) -> Scenario:
@@ -82,12 +103,23 @@ async def get_owned(session: AsyncSession, user: User, scenario_id: uuid.UUID) -
     return sc
 
 
-async def list_for(session: AsyncSession, user: User, market: str | None) -> list[dict[str, Any]]:
-    stmt = select(Scenario).where(Scenario.user_id == user.id)
+async def list_for(session: AsyncSession, user: User, market: str | None, *, limit: int = 50,
+                   offset: int = 0) -> dict[str, Any]:
+    """One page of the user's scenarios: one query for the page and its total, one for members, one for runs."""
+    stmt = select(Scenario, func.count().over().label("total")).where(Scenario.user_id == user.id)
     if market:
         stmt = stmt.where(Scenario.market == market)
-    rows = (await session.execute(stmt.order_by(Scenario.created_at.desc()))).scalars().all()
-    return [await to_out(session, s) for s in rows]
+    rows = (await session.execute(stmt.order_by(Scenario.created_at.desc(), Scenario.id)
+                                  .limit(limit).offset(offset))).all()
+    if rows:
+        total = int(rows[0].total)
+    else:
+        count = select(func.count()).select_from(Scenario).where(Scenario.user_id == user.id)
+        total = int((await session.execute(count.where(Scenario.market == market) if market else count)).scalar_one())
+    scenarios = [r.Scenario for r in rows]
+    runs = await latest_runs(session, [sc.id for sc in scenarios])
+    return {"items": [scenario_dict(sc, runs.get(sc.id)) for sc in scenarios], "total": total, "limit": limit,
+            "offset": offset}
 
 
 async def delete(session: AsyncSession, request: Request, user: User, scenario_id: uuid.UUID) -> None:
@@ -144,5 +176,7 @@ def build_report(sc: Scenario, run: PredictionRun | None) -> PdfDocument:
 async def report_pdf(session: AsyncSession, user: User, scenario_id: uuid.UUID) -> tuple[bytes, str, str]:
     sc = await get_owned(session, user, scenario_id)
     run = await latest_run(session, sc.id)
-    pdf, engine = render_pdf(build_report(sc, run))
+    doc = build_report(sc, run)
+    await session.close()  # rendering takes up to a second: return the connection and keep it off the event loop
+    pdf, engine = await asyncio.to_thread(render_pdf, doc)
     return pdf, engine, f"medcostiq-scenario-{sc.id}.pdf"

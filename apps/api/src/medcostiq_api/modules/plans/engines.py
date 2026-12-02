@@ -20,6 +20,8 @@ SPEND_KEYS = ("expected", "p50", "p80", "p90")
 # 2026 IRS HSA contribution limits (Rev. Proc. 2025-19)
 HSA_LIMIT_SELF = 4_400.0
 HSA_LIMIT_FAMILY = 8_750.0
+# Highest combined marginal rate an HSA deduction can save: 37 % federal + 13.3 % top state (California) ~ 50 %.
+MAX_MARGINAL_TAX_RATE = 0.5
 
 # Section 80D (Income-tax Act, old regime) limits
 SEC80D_LIMIT_NON_SENIOR = 25_000.0
@@ -29,6 +31,23 @@ HEALTH_EDU_CESS = 0.04
 # Default availed single-private-AC room rent per day by treatment zone (INR, representative 2026 levels)
 DEFAULT_ROOM_RENT_BY_ZONE = {"ZONE_1": 7_500.0, "ZONE_2": 5_000.0, "ZONE_3": 3_500.0}
 ROOM_CATEGORY_MULTIPLIER = {"GENERAL_WARD": 0.35, "SHARED": 0.6, "SINGLE_PRIVATE_AC": 1.0, "DELUXE_SUITE": 2.0}
+# IRDAI standard product (Arogya Sanjeevani): room rent 2 % of sum insured per day, at most INR 5,000.
+PCT_SI_2_MAX_PER_DAY = 5_000.0
+
+
+def validate_benefit_rules(market: str, rules: dict[str, Any]) -> None:
+    """Reject catalogue rules the engines would otherwise silently clamp. Raises ``ValueError``."""
+    if market == "US":
+        coins = rules.get("coinsurance")
+        if coins is not None and not 0.0 <= float(coins) <= 1.0:
+            raise ValueError(f"coinsurance must be a fraction between 0 and 1, got {coins}")
+    else:
+        cap = rules.get("room_rent_cap_per_day")
+        if cap is not None and float(cap) <= 0:
+            raise ValueError(f"room_rent_cap_per_day must be positive or null, got {cap}")
+        copay = float(rules.get("copay_rate") or 0.0)
+        if not 0.0 <= copay <= 1.0:
+            raise ValueError(f"copay_rate must be a fraction between 0 and 1, got {copay}")
 
 
 @dataclass
@@ -145,7 +164,9 @@ class USBenefitEngine(BenefitEngine):
         """OOP(S) = min(MOOP, min(S, D) + c·max(0, S − D))."""
         s = np.maximum(np.asarray(spend, dtype=float), 0.0)
         d = max(0.0, deductible)
-        c = min(max(coinsurance, 0.0), 1.0)
+        if not 0.0 <= coinsurance <= 1.0:  # a percent-vs-fraction mistake (20 for 20 %) must not become 100 %
+            raise ValueError(f"coinsurance must be a fraction between 0 and 1, got {coinsurance}")
+        c = coinsurance
         raw = np.minimum(s, d) + c * np.maximum(0.0, s - d)
         return np.minimum(max(moop, 0.0), raw)
 
@@ -155,7 +176,7 @@ class USBenefitEngine(BenefitEngine):
             return 0.0
         limit = HSA_LIMIT_FAMILY if family else HSA_LIMIT_SELF
         contrib = min(max(contribution, 0.0), limit)
-        return contrib * min(max(marginal_rate, 0.0), 0.6)
+        return contrib * min(max(marginal_rate, 0.0), MAX_MARGINAL_TAX_RATE)
 
     @staticmethod
     def rules_tuple(rules: dict[str, Any], *, family: bool = False) -> tuple[float, float, float]:
@@ -166,6 +187,8 @@ class USBenefitEngine(BenefitEngine):
             ded = _f(rules.get("deductible_individual"))
             moop = _f(rules.get("moop_individual"), 10_600)
         coins = _f(rules.get("coinsurance"), 0.0)
+        if not 0.0 <= coins <= 1.0:
+            raise ValueError(f"coinsurance must be a fraction between 0 and 1, got {coins}")
         return ded, coins, max(moop, ded)
 
     def evaluate(self, quote: PlanQuote, spend: SpendPoints, *, hsa_contribution: float = 0.0,
@@ -175,17 +198,22 @@ class USBenefitEngine(BenefitEngine):
         credit = self.hsa_credit(rules, hsa_contribution, marginal_tax_rate)
         pts = self.oop(spend.array(), ded, coins, moop)
         oop = dict(zip(SPEND_KEYS, map(float, pts), strict=True))
-        tco = {k: quote.annual_premium + v - credit for k, v in oop.items()}
+        # the HSA tax saving is its own line (tax_credit); total cost of ownership is floored at zero
+        tco = {k: max(0.0, quote.annual_premium + v - credit) for k, v in oop.items()}
         grid = self.curve_grid()
         g_oop = self.oop(grid, ded, coins, moop)
         curve = [
-            {"spend": round(float(s), 2), "oop": round(float(o), 2), "tco": round(float(quote.annual_premium + o - credit), 2)}
+            {"spend": round(float(s), 2), "oop": round(float(o), 2),
+             "tco": round(max(0.0, float(quote.annual_premium + o - credit)), 2)}
             for s, o in zip(grid, g_oop, strict=True)
         ]
         badges: list[str] = []
         warnings: list[str] = []
         if rules.get("hsa_eligible"):
             badges.append("HSA_ELIGIBLE")
+        if credit > quote.annual_premium + oop["expected"]:
+            warnings.append(f"The HSA tax saving (${credit:,.0f}) exceeds premium plus expected out-of-pocket; "
+                            "total cost is shown as $0, not negative.")
         if oop["p90"] >= moop - 1e-6:
             warnings.append(f"At your P90 spend you would hit the ${moop:,.0f} out-of-pocket maximum.")
         if spend.expected < ded:
@@ -226,21 +254,35 @@ class IndiaBenefitEngine(BenefitEngine):
         return 0.18 if (policy_type or "").upper() == "GMC" else 0.0
 
     @staticmethod
-    def room_cap(rules: dict[str, Any]) -> float | None:
+    def room_cap(rules: dict[str, Any], zone: str | None = None) -> float | None:
+        """Eligible room rent per day.
+
+        * ``NO_CAP`` -> no cap.
+        * an explicit ``room_rent_cap_per_day`` wins; zero or negative is invalid (``ValueError``).
+        * ``SINGLE_PRIVATE_AC`` without a cap -> the zone's single-private-AC tariff (``DEFAULT_ROOM_RENT_BY_ZONE``,
+          Zone 1 when the zone is unknown), the same tariff the room categories are priced from, so choosing a
+          single private AC room is never penalised.
+        * ``PCT_SI_1`` -> 1 % of sum insured; ``PCT_SI_2`` (the IRDAI standard product) -> 2 %, at most INR 5,000.
+        """
         rule = str(rules.get("room_rent_rule") or "NO_CAP").upper()
         if rule == "NO_CAP":
             return None
         explicit = rules.get("room_rent_cap_per_day")
-        if explicit is not None and _f(explicit) > 0:
-            return _f(explicit)
+        if explicit is not None:
+            cap = _f(explicit, -1.0)
+            if cap <= 0:
+                raise ValueError(f"room_rent_cap_per_day must be positive or null, got {explicit}")
+            return cap
+        if rule == "SINGLE_PRIVATE_AC":
+            return DEFAULT_ROOM_RENT_BY_ZONE.get(str(zone or "ZONE_1").upper(), DEFAULT_ROOM_RENT_BY_ZONE["ZONE_1"])
         si = _f(rules.get("sum_insured"))
         if rule == "PCT_SI_2":
-            return 0.02 * si
+            return min(0.02 * si, PCT_SI_2_MAX_PER_DAY)
         return 0.01 * si
 
     @classmethod
-    def rho(cls, rules: dict[str, Any], availed_room_rent: float | None) -> float:
-        cap = cls.room_cap(rules)
+    def rho(cls, rules: dict[str, Any], availed_room_rent: float | None, zone: str | None = None) -> float:
+        cap = cls.room_cap(rules, zone)
         if cap is None or availed_room_rent is None or availed_room_rent <= cap:
             return 1.0
         return cap / availed_room_rent
@@ -258,16 +300,31 @@ class IndiaBenefitEngine(BenefitEngine):
     def claim(self, spend: np.ndarray | float, rules: dict[str, Any], *, availed_room_rent: float | None,
               age: int | None = None, topup_rules: dict[str, Any] | None = None,
               treatment_zone: str | None = None, plan_zone: str | None = None) -> dict[str, np.ndarray]:
+        """One claim waterfall. Every rupee of the bill ``S`` lands in exactly one bucket:
+
+        ``S = base_payout + topup_payout + penalty + consumables + copay_paid + sum_insured_overflow`` and
+        ``oop = penalty + consumables + copay_paid + sum_insured_overflow`` (all non-negative), where
+
+        * ``consumables = delta * S``: non-payable consumables (8 % of the bill) when there is no rider;
+        * ``penalty = (1 - rho) * S_assoc * (1 - delta)``: what the room above the cap costs on top of that
+          (proportionate deduction of the associated charges);
+        * ``admissible = S - penalty - consumables = (rho * S_assoc + S_exempt)(1 - delta)``;
+        * the base policy pays ``min(SI, admissible * (1 - gamma))``; a super top-up pays
+          ``min(SI_top, admissible - D_top)``, never more than the admissible amount left after the base policy;
+        * what is admissible but unpaid is co-pay first (``copay_paid = min(gamma * admissible, unpaid)``, so a co-pay
+          a top-up absorbs is not reported as paid) and the rest is ``sum_insured_overflow``.
+        """
         s = np.maximum(np.asarray(spend, dtype=float), 0.0)
         s_assoc = self.ASSOC_SHARE * s
         s_exempt = self.EXEMPT_SHARE * s
-        rho = self.rho(rules, availed_room_rent)
+        rho = self.rho(rules, availed_room_rent, treatment_zone or plan_zone)
         delta = 0.0 if rules.get("consumables_covered") else self.CONSUMABLES_DEDUCTION
+        consumables = delta * s
+        penalty = (1.0 - rho) * s_assoc * (1.0 - delta)
         admissible = (rho * s_assoc + s_exempt) * (1.0 - delta)
         gamma = self.copay(rules, age, treatment_zone=treatment_zone, plan_zone=plan_zone)
         si_base = _f(rules.get("sum_insured"))
-        base_raw = admissible * (1.0 - gamma)
-        pay_base = np.minimum(si_base, base_raw)
+        pay_base = np.minimum(si_base, admissible * (1.0 - gamma))
         if topup_rules is not None:
             si_top = _f(topup_rules.get("sum_insured"))
             d_top = _f(topup_rules.get("topup_deductible"), si_base)
@@ -276,15 +333,15 @@ class IndiaBenefitEngine(BenefitEngine):
             pay_topup = np.minimum(pay_topup, np.maximum(0.0, admissible - pay_base))
         else:
             pay_topup = np.zeros_like(s)
-        oop = np.maximum(0.0, s - pay_base - pay_topup)
-        penalty = (1.0 - rho) * s_assoc * (1.0 - delta)
-        consumables = delta * (rho * s_assoc + s_exempt)
-        overflow = np.maximum(0.0, base_raw - si_base - pay_topup)
+        unpaid = np.maximum(0.0, admissible - pay_base - pay_topup)
+        copay_paid = np.minimum(gamma * admissible, unpaid)
+        overflow = unpaid - copay_paid
+        oop = penalty + consumables + copay_paid + overflow
         return {
             "s_assoc": s_assoc, "s_exempt": s_exempt, "rho": np.full_like(s, rho), "admissible": admissible,
-            "copay": gamma * admissible, "base_payout": pay_base, "topup_payout": pay_topup, "oop": oop,
-            "proportionate_deduction_penalty": penalty, "consumables_deduction": consumables,
-            "sum_insured_overflow": overflow, "gamma": np.full_like(s, gamma),
+            "copay": copay_paid, "copay_nominal": gamma * admissible, "base_payout": pay_base,
+            "topup_payout": pay_topup, "oop": oop, "proportionate_deduction_penalty": penalty,
+            "consumables_deduction": consumables, "sum_insured_overflow": overflow, "gamma": np.full_like(s, gamma),
         }
 
     @staticmethod
@@ -329,11 +386,12 @@ class IndiaBenefitEngine(BenefitEngine):
                               "treatment_zone": treatment_zone, "plan_zone": quote.region_code}
         pts = self.claim(spend.array(), rules, **kw)
         oop = dict(zip(SPEND_KEYS, map(float, pts["oop"]), strict=True))
-        tco = {k: premium + gst + v - credit for k, v in oop.items()}
+        tco = {k: max(0.0, premium + gst + v - credit) for k, v in oop.items()}
         grid = self.curve_grid()
         g = self.claim(grid, rules, **kw)
         curve = [
-            {"spend": round(float(s), 2), "oop": round(float(o), 2), "tco": round(float(premium + gst + o - credit), 2)}
+            {"spend": round(float(s), 2), "oop": round(float(o), 2),
+             "tco": round(max(0.0, float(premium + gst + o - credit)), 2)}
             for s, o in zip(grid, g["oop"], strict=True)
         ]
         badges: list[str] = []
@@ -353,8 +411,9 @@ class IndiaBenefitEngine(BenefitEngine):
         if topup:
             badges.append("BASE_PLUS_SUPER_TOPUP")
         rho = float(pts["rho"][0])
+        zone = treatment_zone or quote.region_code
         if rho < 1.0:
-            cap = self.room_cap(rules) or 0.0
+            cap = self.room_cap(rules, zone) or 0.0
             warnings.append(
                 f"Room-rent trap: availing ₹{availed_room_rent:,.0f}/day vs a ₹{cap:,.0f}/day cap cuts associated "
                 f"hospital charges by {(1 - rho):.0%} (ICU, medicines, implants & diagnostics stay exempt)."
@@ -376,7 +435,7 @@ class IndiaBenefitEngine(BenefitEngine):
             "sum_insured_overflow_inr": {k: round(float(v), 2) for k, v in
                                          zip(SPEND_KEYS, pts["sum_insured_overflow"], strict=True)},
             "availed_room_rent_per_day": availed_room_rent,
-            "room_rent_cap_per_day": self.room_cap(rules),
+            "room_rent_cap_per_day": self.room_cap(rules, zone),
             "copay_rate": round(float(pts["gamma"][0]), 4),
             "base_plan_code": quote.plan_code,
             "topup_plan_code": topup.plan_code if topup else None,
@@ -394,7 +453,7 @@ class IndiaBenefitEngine(BenefitEngine):
     def room_rent_sim(self, *, hospital_bill: float, sum_insured: float, room_rent_rule: str,
                       room_rent_cap_per_day: float | None, availed_room_rent_per_day: float, copay_rate: float = 0.0,
                       consumables_covered: bool = False, topup_sum_insured: float | None = None,
-                      topup_deductible: float | None = None) -> dict[str, Any]:
+                      topup_deductible: float | None = None, treatment_zone: str | None = None) -> dict[str, Any]:
         rules = {"sum_insured": sum_insured, "room_rent_rule": room_rent_rule,
                  "room_rent_cap_per_day": room_rent_cap_per_day, "copay_rate": copay_rate,
                  "consumables_covered": consumables_covered}
@@ -402,13 +461,16 @@ class IndiaBenefitEngine(BenefitEngine):
         if topup_sum_insured:
             topup = {"sum_insured": topup_sum_insured,
                      "topup_deductible": topup_deductible if topup_deductible is not None else sum_insured}
-        r = self.claim(hospital_bill, rules, availed_room_rent=availed_room_rent_per_day, topup_rules=topup)
-        out = {k: round(float(np.asarray(v).reshape(-1)[0]), 2) for k, v in r.items()}
-        rho = out["rho"]
-        cap = self.room_cap(rules)
+        r = self.claim(hospital_bill, rules, availed_room_rent=availed_room_rent_per_day, topup_rules=topup,
+                       treatment_zone=treatment_zone)
+        raw = {k: float(np.asarray(v).reshape(-1)[0]) for k, v in r.items()}
+        out = {k: round(v, 2) for k, v in raw.items()}
+        rho = raw["rho"]
+        cap = self.room_cap(rules, treatment_zone)
         explanation = [
             f"Bill split: associated charges (room, nursing, surgeon, OT) ₹{out['s_assoc']:,.0f} (55%) and "
             f"IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹{out['s_exempt']:,.0f} (45%).",
+            "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
         ]
         if cap is None:
             explanation.append("No room-rent cap: no proportionate deduction applies.")
@@ -421,19 +483,23 @@ class IndiaBenefitEngine(BenefitEngine):
         else:
             explanation.append(f"Room within the ₹{cap:,.0f}/day cap: no proportionate deduction.")
         if not consumables_covered:
-            explanation.append(f"Non-payable consumables (~8%) deducted: ₹{out['consumables_deduction']:,.0f}.")
+            explanation.append(f"Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, "
+                               f"₹{out['consumables_deduction']:,.0f}.")
+        if out["copay"] > 0:
+            explanation.append(f"Co-pay of {copay_rate:.0%} on the admissible claim: you pay ₹{out['copay']:,.0f}.")
         if out["sum_insured_overflow"] > 0:
             explanation.append(f"Claim exceeds the sum insured by ₹{out['sum_insured_overflow']:,.0f} (you pay this).")
         if topup:
             explanation.append(f"Super top-up pays ₹{out['topup_payout']:,.0f} above its ₹{topup['topup_deductible']:,.0f} deductible.")
         return {
-            "rho": round(rho, 4),
+            "rho": round(rho, 6),
             "s_assoc": out["s_assoc"],
             "s_exempt": out["s_exempt"],
             "admissible": out["admissible"],
             "proportionate_deduction_penalty_inr": out["proportionate_deduction_penalty"],
             "consumables_deduction_inr": out["consumables_deduction"],
             "copay_inr": out["copay"],
+            "copay_nominal_inr": out["copay_nominal"],
             "base_payout": out["base_payout"],
             "topup_payout": out["topup_payout"],
             "oop": out["oop"],

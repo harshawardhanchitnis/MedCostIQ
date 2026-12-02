@@ -124,8 +124,10 @@ def test_india_room_within_cap_and_no_cap_plans() -> None:
     no_cap = IN.claim(100_000.0, {**IN_RULES, "room_rent_rule": "NO_CAP"}, availed_room_rent=50_000)
     assert no_cap["rho"][()] == 1.0
     assert no_cap["proportionate_deduction_penalty"][()] == 0.0
+    # APP-25: PCT_SI_2 is the IRDAI standard-product rule, 2 % of SI capped at INR 5,000/day (was 10,000 here)
     pct2 = IndiaBenefitEngine.room_cap({**IN_RULES, "room_rent_rule": "PCT_SI_2"})
-    assert pct2 == pytest.approx(10_000)
+    assert pct2 == pytest.approx(5_000)
+    assert IndiaBenefitEngine.room_cap({**IN_RULES, "room_rent_rule": "PCT_SI_2", "sum_insured": 200_000}) == 4_000
     explicit = IndiaBenefitEngine.room_cap({**IN_RULES, "room_rent_rule": "SINGLE_PRIVATE_AC", "room_rent_cap_per_day": 6000})
     assert explicit == 6000
 

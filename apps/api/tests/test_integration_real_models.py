@@ -83,11 +83,12 @@ async def test_real_estimates_shap_additivity(real_client: httpx.AsyncClient, ma
 
 @needs("US_BENCHMARK_6F")
 async def test_real_estimate_latency_p95(real_client: httpx.AsyncClient) -> None:
-    body = {"market": "US", "mode": "US_BENCHMARK_6F", "inputs": {"age": 40}, "explain": False}
+    base = {"sex": "female", "bmi": 28.0, "children": 1, "smoker": False, "region": "southwest"}
+    body = {"market": "US", "mode": "US_BENCHMARK_6F", "inputs": {"age": 40, **base}, "explain": False}
     await real_client.post("/api/v1/predictions/estimate", json=body)
     times = []
     for i in range(25):
-        body["inputs"] = {"age": 20 + i}
+        body["inputs"] = {"age": 20 + i, **base}
         t0 = time.perf_counter()
         assert (await real_client.post("/api/v1/predictions/estimate", json=body)).status_code == 200
         times.append(time.perf_counter() - t0)
