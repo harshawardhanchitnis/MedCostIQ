@@ -4,6 +4,7 @@ import uuid
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.database import get_db
@@ -36,7 +37,15 @@ async def get_model(version_id: uuid.UUID, session: AsyncSession = Depends(get_d
     return service.version_to_dict(row, full=True)
 
 
+class PromoteRequest(BaseModel):
+    #: Override failed promotion gates (baseline/archived version, FAIL subgroup calibration, training-time
+    #: exclusion, metric regression). Requires a written reason, which is kept in the audit log.
+    force: bool = False
+    reason: str | None = Field(default=None, max_length=1000)
+
+
 @router.post("/{version_id}/promote")
-async def promote(version_id: uuid.UUID, request: Request, session: AsyncSession = Depends(get_db),
-                  user: User = Depends(require_admin)) -> dict[str, Any]:
-    return await service.promote(session, request, user, version_id)
+async def promote(version_id: uuid.UUID, request: Request, body: PromoteRequest | None = None,
+                  session: AsyncSession = Depends(get_db), user: User = Depends(require_admin)) -> dict[str, Any]:
+    b = body or PromoteRequest()
+    return await service.promote(session, request, user, version_id, force=b.force, reason=b.reason)

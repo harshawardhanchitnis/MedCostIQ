@@ -12,6 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    DDL,
     JSON,
     Boolean,
     CheckConstraint,
@@ -24,6 +25,7 @@ from sqlalchemy import (
     String,
     Text,
     Uuid,
+    event,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -76,13 +78,13 @@ class User(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True)  # the unique constraint's index serves lookups
     password_hash: Mapped[str] = mapped_column(String(255))
     full_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     role: Mapped[str] = mapped_column(String(16), default="MEMBER")
     preferred_market: Mapped[str] = mapped_column(String(2), default="US")
     organization_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True, index=True
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -112,7 +114,9 @@ class AuditLog(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # Plain columns, deliberately no foreign key: the trail is append-only (database triggers block UPDATE, DELETE
+    # and TRUNCATE), so it must never be touched by a cascade when a user is erased. It keeps the id and e-mail.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)
     actor_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     action: Mapped[str] = mapped_column(String(64))
     resource_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -212,7 +216,7 @@ class PredictionRun(Base):
     )
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     model_version_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("model_versions.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("model_versions.id", ondelete="SET NULL"), nullable=True, index=True
     )
     market: Mapped[str] = mapped_column(String(2))
     currency: Mapped[str] = mapped_column(String(3))
@@ -306,7 +310,7 @@ class BatchJob(Base):
     input_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
     output_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
     model_version_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("model_versions.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("model_versions.id", ondelete="SET NULL"), nullable=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -342,3 +346,26 @@ class DriftReport(Base):
     overall_status: Mapped[str] = mapped_column(String(8))
     max_psi: Mapped[float] = mapped_column(Float, default=0.0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# Append-only audit trail for databases created with ``Base.metadata.create_all`` (tests, ``seed --create-tables``).
+# Alembic installs the same guards (0001_initial + 0002_review_platform).
+AUDIT_APPEND_ONLY_DDL: dict[str, tuple[str, ...]] = {
+    "postgresql": (
+        "CREATE OR REPLACE FUNCTION audit_logs_immutable() RETURNS trigger AS $$ "
+        "BEGIN RAISE EXCEPTION 'audit_logs is append-only'; END; $$ LANGUAGE plpgsql",
+        "CREATE TRIGGER trg_audit_logs_immutable BEFORE UPDATE OR DELETE ON audit_logs "
+        "FOR EACH ROW EXECUTE FUNCTION audit_logs_immutable()",
+        "CREATE TRIGGER trg_audit_logs_no_truncate BEFORE TRUNCATE ON audit_logs "
+        "FOR EACH STATEMENT EXECUTE FUNCTION audit_logs_immutable()",
+    ),
+    "sqlite": (
+        "CREATE TRIGGER trg_audit_logs_no_update BEFORE UPDATE ON audit_logs "
+        "BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END",
+        "CREATE TRIGGER trg_audit_logs_no_delete BEFORE DELETE ON audit_logs "
+        "BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END",
+    ),
+}
+for _dialect, _statements in AUDIT_APPEND_ONLY_DDL.items():
+    for _stmt in _statements:
+        event.listen(AuditLog.__table__, "after_create", DDL(_stmt).execute_if(dialect=_dialect))

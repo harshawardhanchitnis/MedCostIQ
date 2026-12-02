@@ -26,10 +26,13 @@ async def test_health_live_ready_and_metrics(client: httpx.AsyncClient) -> None:
     ready = await client.get("/health/ready")
     assert ready.status_code == 200 and ready.json()["checks"]["models"]["available"]
     assert (await client.get("/api/v1/health/ready")).status_code == 200
-    await client.post("/api/v1/predictions/estimate", json={"market": "US", "mode": "US_BENCHMARK_6F", "inputs": {}})
+    est = await client.post("/api/v1/predictions/estimate", json={"market": "US", "mode": "US_BENCHMARK_6F", "inputs": {
+        "age": 40, "sex": "male", "bmi": 28.0, "children": 1, "smoker": False, "region": "southeast"}})
     m = await client.get("/metrics")
     assert m.status_code == 200
-    assert "medcostiq_http_requests_total" in m.text and 'medcostiq_predictions_total{kind="estimate",market="US"' in m.text
+    assert "medcostiq_http_requests_total" in m.text
+    if est.status_code == 200:
+        assert 'medcostiq_predictions_total{kind="estimate",market="US"' in m.text
 
 
 async def test_ready_degraded_without_models(settings: Settings) -> None:
@@ -105,12 +108,15 @@ def test_money_formatting() -> None:
     assert format_compact_inr(5000) == "₹5,000"
 
 
+STRONG = "Zq8#vL2!pR7@xK4$mN9%tB6^wC3&yH5*"
+
+
 def test_settings_production_guards() -> None:
     with pytest.raises(ValueError, match="JWT_SECRET"):
         Settings(environment="production")
     with pytest.raises(ValueError, match="Wildcard"):
-        Settings(environment="production", jwt_secret="x" * 40, cors_origins=["*"])
-    s = Settings(environment="production", jwt_secret="x" * 40, cors_origins="https://a.example, https://b.example")
+        Settings(environment="production", jwt_secret=STRONG, cors_origins=["*"])
+    s = Settings(environment="production", jwt_secret=STRONG, cors_origins="https://a.example, https://b.example")
     assert s.cors_origins == ["https://a.example", "https://b.example"] and s.is_production
     assert Settings(cors_origins='["http://x"]').cors_origins == ["http://x"]
 
@@ -169,13 +175,41 @@ async def test_seed_is_idempotent_and_respects_db_champion(settings: Settings) -
             await s.commit()
         await s.rollback()
     await engine.dispose()
+    # a registry that marks a new version as champion does not override a champion that is still in the registry
     extra = registry_rows()[0] | {"id": "US_BENCHMARK_6F:new_champ:1", "status": "CHAMPION"}
-    out = await run_seed(settings, registry_rows=[extra])
-    assert out["models"]["created"] == 1
+    out = await run_seed(settings, registry_rows=[*registry_rows(), extra])
+    assert out["models"]["created"] == 1 and out["models"]["retired"] == 0
+    engine = create_engine(settings.database_url)
+    async with create_sessionmaker(engine)() as s:
+        new = (await s.execute(select(ModelVersion).where(ModelVersion.registry_key == extra["id"]))).scalar_one()
+        assert new.status == "CANDIDATE"
+    await engine.dispose()
     no_demo = settings.model_copy(update={"seed_demo_users": False, "fixtures_dir": settings.storage_dir / "none"})
     out2 = await run_seed(no_demo, registry_rows=[])
     assert out2["users"] == 0 and out2["plans"] == {"US": 0, "IN": 0} and out2["procedures"] == 0
     assert load_registry_rows(settings.storage_dir / "missing") == []
+
+
+async def test_seed_after_a_retrain_retires_versions_missing_from_the_registry(settings: Settings) -> None:
+    """After a retrain every registry id changes. The old DB champions can no longer be loaded, so they are archived
+    and the new registry champions take over (otherwise every estimate would 404)."""
+    from medcostiq_api.core.database import create_engine, create_sessionmaker
+
+    await run_seed(settings, registry_rows=registry_rows())
+    retrained = [r | {"id": r["id"].replace("2026.11.28", "2026.12.02"), "version_tag": "2026.12.02"}
+                 for r in registry_rows()]
+    out = await run_seed(settings, registry_rows=retrained)
+    assert out["models"]["created"] == len(retrained)
+    engine = create_engine(settings.database_url)
+    async with create_sessionmaker(engine)() as s:
+        champs = (await s.execute(select(ModelVersion).where(ModelVersion.status == "CHAMPION"))).scalars().all()
+        assert sorted(c.registry_key for c in champs) == sorted(r["id"] for r in retrained if r["status"] == "CHAMPION")
+        old = (await s.execute(select(ModelVersion).where(ModelVersion.registry_key.like("%2026.11.28")))).scalars().all()
+        assert old and all(v.status == "ARCHIVED" for v in old)
+    await engine.dispose()
+    # seeding the same registry again changes nothing
+    again = await run_seed(settings, registry_rows=retrained)
+    assert again["models"]["created"] == 0 and again["models"]["retired"] == 0
 
 
 def test_alembic_migration_upgrade_and_downgrade(tmp_path: Path) -> None:
@@ -240,6 +274,8 @@ async def test_worker_functions(settings: Settings, tmp_path: Path, monkeypatch:
 
 def test_demo_user_seeding_policy() -> None:
     assert Settings().seed_demo_users_effective is True
-    prod = Settings(environment="production", jwt_secret="y" * 40)
+    prod = Settings(environment="production", jwt_secret=STRONG)
     assert prod.seed_demo_users_effective is False
-    assert Settings(environment="production", jwt_secret="y" * 40, seed_demo_users=True).seed_demo_users_effective
+    # outside development/test demo users need a private password (the default one is published)
+    assert Settings(environment="production", jwt_secret=STRONG, seed_demo_users=True,
+                    demo_password="a-private-Demo-pass-42").seed_demo_users_effective

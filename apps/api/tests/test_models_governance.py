@@ -37,19 +37,28 @@ async def test_promote_admin_only_and_swaps_champion(client: httpx.AsyncClient, 
     cand = next(r for r in rows if r["mode"] == "IN_CLINICAL_NSS" and r["algorithm"] == "fake_glm")
     old = next(r for r in rows if r["mode"] == "IN_CLINICAL_NSS" and r["status"] == "CHAMPION")
     assert (await client.post(f"/api/v1/models/{cand['id']}/promote", headers=actuary)).status_code == 403
-    r = await client.post(f"/api/v1/models/{cand['id']}/promote", headers=admin)
+    # the candidate's hold-out R² is 0.03 below the champion's: the gate refuses it without an override
+    gated = await client.post(f"/api/v1/models/{cand['id']}/promote", headers=admin)
+    assert gated.status_code == 409 and gated.json()["type"].endswith("promotion-gate-failed")
+    assert [e["gate"] for e in gated.json()["errors"]] == ["metrics-regression"]
+    r = await client.post(f"/api/v1/models/{cand['id']}/promote", headers=admin,
+                          json={"force": True, "reason": "Simpler GLM preferred for filing; R2 loss accepted"})
     assert r.status_code == 200 and r.json()["status"] == "CHAMPION"
     rows = (await client.get("/api/v1/models", params={"market": "IN"}, headers=admin)).json()
     champs = [x for x in rows if x["mode"] == "IN_CLINICAL_NSS" and x["status"] == "CHAMPION"]
     assert [c["id"] for c in champs] == [cand["id"]]
     assert next(x for x in rows if x["id"] == old["id"])["status"] == "CANDIDATE"
     # predictions now served by the promoted champion
-    est = await client.post("/api/v1/predictions/estimate", json={"market": "IN", "mode": "IN_CLINICAL_NSS", "inputs": {}})
+    est = await client.post("/api/v1/predictions/estimate", json={"market": "IN", "mode": "IN_CLINICAL_NSS",
+                                                                  "inputs": {"age": 40, "city_tier": "ZONE_2"}})
     assert est.json()["model_version"]["algorithm"] == "fake_glm"
     again = await client.post(f"/api/v1/models/{cand['id']}/promote", headers=admin)
     assert again.json()["status"] == "CHAMPION"
     logs = (await client.get("/api/v1/admin/audit-logs", params={"action": "model.promote"}, headers=admin)).json()
     assert logs["total"] == 1
+    details = logs["items"][0]["details"]
+    assert details["forced"] is True and details["overridden_gates"] == ["metrics-regression"]
+    assert details["reason"].startswith("Simpler GLM") and details["metric_deltas"]["r2_delta"] == -0.03
     assert (await client.post("/api/v1/models/00000000-0000-0000-0000-000000000000/promote",
                               headers=admin)).status_code == 404
 
@@ -82,11 +91,15 @@ async def test_drift_synthetic_shift_flags_psi(client: httpx.AsyncClient, actuar
     us = await _champion(client, actuary, "US_CLINICAL_MEPS")
     before = (await client.get(f"/api/v1/governance/drift/{us['id']}", headers=actuary)).json()
     assert before["overall_status"] == "NOT_RUN"
-    ref = await client.post(f"/api/v1/governance/drift/{us['id']}/run", headers=actuary, json={})
+    live = await client.post(f"/api/v1/governance/drift/{us['id']}/run", headers=actuary, json={})
+    assert live.status_code == 200 and live.json()["source"] == "LIVE_TRAFFIC"
+    assert live.json()["overall_status"] == "NO_DATA"  # no served estimates yet; nothing stored
+    ref = await client.post(f"/api/v1/governance/drift/{us['id']}/run", headers=actuary, json={"source": "reference"})
     assert ref.status_code == 200 and ref.json()["source"] == "REFERENCE"
     shifted = await client.post(f"/api/v1/governance/drift/{us['id']}/run", headers=actuary, json={"synthetic_shift": True})
     b = shifted.json()
     assert b["source"] == "SYNTHETIC_SHIFT" and b["overall_status"] == "DRIFT" and b["max_psi"] > 0.20
+    assert b["demonstration"] is True
     age = next(x for x in b["features"] if x["feature"] == "age")
     assert age["psi"] > 0.2 and age["ks_stat"] is not None
     latest = (await client.get(f"/api/v1/governance/drift/{us['id']}", headers=actuary)).json()

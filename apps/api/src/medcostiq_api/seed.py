@@ -183,8 +183,10 @@ async def seed_models(session: AsyncSession, rows: list[dict[str, Any]]) -> dict
         key = str(row["id"])
         mv = (await session.execute(select(ModelVersion).where(ModelVersion.registry_key == key))).scalar_one_or_none()
         metrics = dict(row.get("metrics") or {})
-        if row.get("fairness"):
-            metrics["fairness"] = row["fairness"]
+        # the promotion gate and the registry UI read these from metrics_json; the registry also keeps them per row
+        for k in ("fairness", "fairness_oof", "champion_gate"):
+            if row.get(k):
+                metrics[k] = row[k]
         if mv is None:
             status = str(row.get("status") or "CANDIDATE")
             if status == "CHAMPION":
@@ -224,8 +226,32 @@ async def seed_models(session: AsyncSession, rows: list[dict[str, Any]]) -> dict
                                           regime=str(fair.get("regime") or REGIME[mv.market]),
                                           results={"rows": frows}, overall_status=overall(frows)))
                 audits += 1
+    retired = await _retire_missing_versions(session, rows) if rows else 0
     await session.commit()
-    return {"created": created, "updated": updated, "fairness_audits": audits}
+    return {"created": created, "updated": updated, "fairness_audits": audits, "retired": retired}
+
+
+async def _retire_missing_versions(session: AsyncSession, rows: list[dict[str, Any]]) -> int:
+    """Archive DB versions whose artefacts are no longer in the registry (e.g. after a retrain), since they can't be
+    loaded. Where one of them was the champion, the registry's champion takes over; a champion promoted in the DB
+    that still exists in the registry is left alone."""
+    keys = {str(r["id"]) for r in rows}
+    stale = (await session.execute(select(ModelVersion).where(
+        ModelVersion.registry_key.not_in(keys), ModelVersion.status != "ARCHIVED"))).scalars().all()
+    if not stale:
+        return 0
+    orphaned = {(mv.market, mv.mode) for mv in stale if mv.status == "CHAMPION"}
+    for mv in stale:
+        mv.status = "ARCHIVED"
+    await session.flush()  # the old champion must be gone before the one-champion-per-mode index sees a new one
+    for row in rows:
+        if row.get("status") == "CHAMPION" and (row["market"], row["mode"]) in orphaned:
+            mv = (await session.execute(select(ModelVersion).where(
+                ModelVersion.registry_key == str(row["id"])))).scalar_one()
+            mv.status = "CHAMPION"
+            log.info("champion_replaced_after_retrain", market=row["market"], mode=row["mode"], registry_key=row["id"])
+    await session.flush()
+    return len(stale)
 
 
 async def run_seed(settings: Settings | None = None, *, create_tables: bool = False,

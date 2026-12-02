@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import hmac
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from ...core.exceptions import AppError
 from ...core.metrics import render_metrics
 
+#: Liveness/readiness: mounted on the root path and under /api/v1 (reachable through the web origin).
 router = APIRouter(tags=["health"])
+#: Prometheus metrics: root path only (never under /api/v1, which the web app proxies to the public).
+metrics_router = APIRouter(tags=["health"])
 
 
 @router.get("/health/live")
@@ -41,7 +46,16 @@ async def ready(request: Request) -> JSONResponse:
     return JSONResponse({"status": "ready" if ok else "degraded", "checks": checks}, status_code=200 if ok else 503)
 
 
-@router.get("/metrics", include_in_schema=False)
-async def metrics() -> Response:
+@metrics_router.get("/metrics", include_in_schema=False)
+async def metrics(request: Request) -> Response:
+    settings = request.app.state.settings
+    token = settings.metrics_token.get_secret_value() if settings.metrics_token is not None else ""
+    if token or not settings.is_local:
+        auth = request.headers.get("authorization", "")
+        given = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        if not token or not hmac.compare_digest(given.encode(), token.encode()):
+            raise AppError(401, "A valid metrics scrape token is required" if token else
+                           "Metrics are disabled: set METRICS_TOKEN and send it as a bearer token",
+                           code="auth-required", headers={"WWW-Authenticate": "Bearer"})
     body, ctype = render_metrics()
     return Response(content=body, media_type=ctype)

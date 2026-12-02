@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import io
 import re
+from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from ..predictions.simulation import sample_spend
+from ...core.money import money_float
+from ..predictions.simulation import fit_spend
 
 PII_COLUMN_NAMES = {
     "ssn", "socialsecurity", "socialsecuritynumber", "sin", "aadhaar", "aadhar", "aadhaarnumber", "aadharno",
@@ -25,7 +27,7 @@ PII_VALUE_PATTERNS = {
     "PAN": re.compile(r"^[A-Z]{5}\d{4}[A-Z]$"),
     "EMAIL": re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$"),
 }
-FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
 RELATIONSHIPS = {"EMPLOYEE", "SPOUSE", "CHILD", "PARENT", "DEPENDENT", "SELF", "OTHER"}
 
 
@@ -37,15 +39,15 @@ def detect_pii_columns(columns: list[str]) -> list[str]:
     return [c for c in columns if _norm(c) in PII_COLUMN_NAMES]
 
 
-def detect_pii_values(df: pd.DataFrame, skip: set[str], max_rows: int = 2000) -> dict[str, str]:
+def detect_pii_values(df: pd.DataFrame, skip: set[str]) -> dict[str, str]:
+    """Second layer behind the column allow-list: every row of every non-feature column is scanned."""
     hits: dict[str, str] = {}
-    sample = df.head(max_rows)
-    for col in sample.columns:
+    for col in df.columns:
         if col in skip:
             continue
-        vals = sample[col].dropna().astype(str).str.strip()
+        vals = df[col].dropna().astype(str).str.strip()
         for label, pat in PII_VALUE_PATTERNS.items():
-            if vals.map(lambda v, p=pat: bool(p.match(v))).any():
+            if vals.str.match(pat).any():
                 hits[col] = label
                 break
     return hits
@@ -62,7 +64,8 @@ def read_csv_bytes(data: bytes) -> pd.DataFrame:
 
 
 def sanitize_cell(v: Any) -> Any:
-    if isinstance(v, str) and v.startswith(FORMULA_PREFIXES):
+    # spreadsheet importers often trim leading whitespace before evaluating, so test the trimmed value too
+    if isinstance(v, str) and (v.startswith(FORMULA_PREFIXES) or v.lstrip().startswith(FORMULA_PREFIXES)):
         return "'" + v
     return v
 
@@ -108,9 +111,44 @@ def gini(costs: np.ndarray) -> float:
     return float((2 * (idx * c).sum()) / (n * c.sum()) - (n + 1) / n)
 
 
-def _quantile_dicts(scored: pd.DataFrame) -> list[tuple[dict[str, float], float]]:
-    return [({"p10": float(r.p10), "p50": float(r.p50), "p80": float(r.p80), "p90": float(r.p90)}, float(r.expected_cost))
-            for r in scored[["p10", "p50", "p80", "p90", "expected_cost"]].itertuples(index=False)]
+#: Members sampled per block: keeps memory at about SAMPLE_CHUNK x n_draws floats while staying vectorised.
+SAMPLE_CHUNK = 2_000
+#: Total draws for a cohort-level excess estimate. Member-level Monte Carlo error averages out in a cohort total, so a
+#: large cohort needs fewer draws per member for the same precision; this keeps a 50,000-member stop-loss under a
+#: second. Cohorts up to DRAW_BUDGET / n_draws members (10,000 at 400 draws) keep the full per-member draw count.
+DRAW_BUDGET = 4_000_000
+MIN_DRAWS = 64
+
+
+def draws_per_member(members: int, requested: int) -> int:
+    return max(min(requested, MIN_DRAWS), min(requested, DRAW_BUDGET // max(members, 1)))
+
+
+def _money(v: float) -> float:
+    out = money_float(v)
+    return 0.0 if out is None else out
+
+
+def _quantile_columns(scored: pd.DataFrame) -> tuple[np.ndarray, ...]:
+    return tuple(scored[c].to_numpy(dtype=float) for c in ("p10", "p50", "p80", "p90", "expected_cost"))
+
+
+def sample_blocks(scored: pd.DataFrame, n_draws: int, rng: np.random.Generator) -> Iterator[np.ndarray]:
+    """Yield (members in block, n_draws) spend draws for every scored member, in row order.
+
+    Uses the same vectorised quantile-function fit as the household simulator, one block of members at a time.
+    """
+    q10, q50, q80, q90, mu = _quantile_columns(scored)
+    for start in range(0, len(q10), SAMPLE_CHUNK):
+        sl = slice(start, start + SAMPLE_CHUNK)
+        yield fit_spend(q10[sl], q50[sl], q80[sl], q90[sl], mu[sl]).sample(n_draws, rng)
+
+
+def inconsistent_members(scored: pd.DataFrame) -> int:
+    """Members whose expected cost cannot be reconciled with their quantiles (the sampler flags, never distorts)."""
+    if scored.empty:
+        return 0
+    return int(fit_spend(*_quantile_columns(scored)).inconsistent.sum())
 
 
 def stop_loss(scored: pd.DataFrame, attachment: float, *, n_draws: int = 400, seed: int = 11) -> dict[str, Any]:
@@ -118,27 +156,27 @@ def stop_loss(scored: pd.DataFrame, attachment: float, *, n_draws: int = 400, se
     rng = np.random.default_rng(seed)
     total_excess = 0.0
     exp_members = 0.0
-    for q, mu in _quantile_dicts(scored):
-        x = sample_spend(q, mu, n_draws, rng)
-        total_excess += float(np.maximum(0.0, x - attachment).mean())
-        exp_members += float((x > attachment).mean())
+    for x in sample_blocks(scored, draws_per_member(len(scored), n_draws), rng):
+        total_excess += float(np.maximum(0.0, x - attachment).mean(axis=1).sum())
+        exp_members += float((x > attachment).mean(axis=1).sum())
     total = float(scored["expected_cost"].sum())
     return {
         "attachment_point": attachment,
-        "expected_excess_claims": round(total_excess, 2),
+        "expected_excess_claims": _money(total_excess),
         "expected_members_exceeding": round(exp_members, 2),
         "excess_share_of_claims": round(total_excess / total, 4) if total > 0 else 0.0,
-        "retained_claims": round(total - total_excess, 2),
-        "indicative_stop_loss_premium": round(total_excess * 1.35, 2),  # 35% risk + expense load (indicative)
+        "retained_claims": _money(total - total_excess),
+        "indicative_stop_loss_premium": _money(total_excess * 1.35),  # 35% risk + expense load (indicative)
+        "members_with_inconsistent_quantiles": inconsistent_members(scored),
     }
 
 
 def aggregate_distribution(scored: pd.DataFrame, *, n_draws: int = 500, seed: int = 17) -> dict[str, float]:
     rng = np.random.default_rng(seed)
     agg = np.zeros(n_draws)
-    for q, mu in _quantile_dicts(scored):
-        agg += sample_spend(q, mu, n_draws, rng)
-    return {k: round(float(v), 2) for k, v in {
+    for x in sample_blocks(scored, n_draws, rng):
+        agg += x.sum(axis=0)
+    return {k: _money(float(v)) for k, v in {
         "mean": agg.mean(), "p50": np.quantile(agg, 0.5), "p90": np.quantile(agg, 0.9),
         "p95": np.quantile(agg, 0.95), "p99": np.quantile(agg, 0.99)}.items()}
 
@@ -150,26 +188,26 @@ def india_gmc(scored: pd.DataFrame, *, base_sum_insured: float = 500_000.0, buff
     rng = np.random.default_rng(seed)
     claims = float(scored["expected_cost"].sum())
     excess = 0.0
-    for q, mu in _quantile_dicts(scored):
-        x = sample_spend(q, mu, n_draws, rng)
-        excess += float(np.minimum(np.maximum(0.0, x - base_sum_insured), topup_sum_insured).mean())
+    for x in sample_blocks(scored, draws_per_member(len(scored), n_draws), rng):
+        excess += float(np.minimum(np.maximum(0.0, x - base_sum_insured), topup_sum_insured).mean(axis=1).sum())
     premium = claims / target_loss_ratio
     gst = premium * gst_rate
     agg = aggregate_distribution(scored)
     return {
-        "expected_claims": round(claims, 2),
+        "expected_claims": _money(claims),
         "target_loss_ratio": target_loss_ratio,
-        "office_premium_ex_gst": round(premium, 2),
+        "office_premium_ex_gst": _money(premium),
         "gst_rate": gst_rate,
-        "gst_amount": round(gst, 2),
-        "office_premium_incl_gst": round(premium + gst, 2),
+        "gst_amount": _money(gst),
+        "office_premium_incl_gst": _money(premium + gst),
         "base_sum_insured_per_member": base_sum_insured,
         "corporate_buffer_pct": buffer_pct,
-        "corporate_buffer_amount": round(claims * buffer_pct, 2),
-        "recommended_buffer_p95": round(max(0.0, agg["p95"] - agg["mean"]), 2),
+        "corporate_buffer_amount": _money(claims * buffer_pct),
+        "recommended_buffer_p95": _money(max(0.0, agg["p95"] - agg["mean"])),
         "topup_sum_insured": topup_sum_insured,
-        "expected_topup_pool_usage": round(excess, 2),
+        "expected_topup_pool_usage": _money(excess),
         "aggregate_claims": agg,
+        "members_with_inconsistent_quantiles": inconsistent_members(scored),
     }
 
 
@@ -184,20 +222,20 @@ def cohort_summary(scored: pd.DataFrame, market: str, service_keys: list[str]) -
     by_rel: dict[str, Any] = {}
     if rel is not None:
         for k, g in scored.groupby(scored["relationship"].astype(str).str.upper()):
-            by_rel[str(k)] = {"members": int(len(g)), "expected_total": round(float(g["expected_cost"].sum()), 2),
-                              "mean": round(float(g["expected_cost"].mean()), 2)}
-    service = {k: round(float(scored[k].sum()), 2) for k in service_keys if k in scored}
+            by_rel[str(k)] = {"members": int(len(g)), "expected_total": _money(float(g["expected_cost"].sum())),
+                              "mean": _money(float(g["expected_cost"].mean()))}
+    service = {k: _money(float(scored[k].sum())) for k in service_keys if k in scored}
     out: dict[str, Any] = {
         "market": market,
         "currency": "USD" if market == "US" else "INR",
         "members": n,
         "employees": employees,
-        "total_expected": round(total, 2),
-        "mean": round(float(costs.mean()) if n else 0.0, 2),
-        "median": round(float(np.median(costs)) if n else 0.0, 2),
-        "p90_member": round(float(np.quantile(costs, 0.9)) if n else 0.0, 2),
-        "pmpm": round(total / n / 12.0 if n else 0.0, 2),
-        "pepy": round(total / employees if employees else 0.0, 2),
+        "total_expected": _money(total),
+        "mean": _money(float(costs.mean()) if n else 0.0),
+        "median": _money(float(np.median(costs)) if n else 0.0),
+        "p90_member": _money(float(np.quantile(costs, 0.9)) if n else 0.0),
+        "pmpm": _money(total / n / 12.0 if n else 0.0),
+        "pepy": _money(total / employees if employees else 0.0),
         "top5_share": round(top_share(costs), 4),
         "gini": round(gini(costs), 4),
         "lorenz": lorenz_points(costs),
@@ -209,4 +247,13 @@ def cohort_summary(scored: pd.DataFrame, market: str, service_keys: list[str]) -
         out["stop_loss"] = stop_loss(scored, 50_000.0)
     else:
         out["gmc"] = india_gmc(scored)
+    return out
+
+
+def round_money_columns(df: pd.DataFrame, service_keys: list[str]) -> pd.DataFrame:
+    """Export copy with money columns rounded half-up to cents/paise (probabilities and inputs untouched)."""
+    out = df.copy()
+    for col in ("expected_cost", "p10", "p50", "p80", "p90", *service_keys):
+        if col in out.columns and pd.api.types.is_numeric_dtype(out[col]):
+            out[col] = [money_float(v) for v in out[col]]
     return out

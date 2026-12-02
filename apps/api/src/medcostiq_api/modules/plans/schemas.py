@@ -21,7 +21,8 @@ class PredictionRef(BaseModel):
 
 class USOptions(BaseModel):
     hsa_contribution: float = Field(default=0.0, ge=0, le=20000)
-    marginal_tax_rate: float = Field(default=0.22, ge=0, le=0.6)
+    # 37% federal + 13.3% top state rate; higher values are not a real HSA deduction saving
+    marginal_tax_rate: float = Field(default=0.22, ge=0, le=0.5)
 
 
 class Sec80DOptions(BaseModel):
@@ -68,9 +69,11 @@ class RoomRentSimRequest(BaseModel):
     hospital_bill: float = Field(gt=0, le=50_000_000)
     sum_insured: float = Field(gt=0, le=100_000_000)
     room_rent_rule: Literal["PCT_SI_1", "PCT_SI_2", "SINGLE_PRIVATE_AC", "NO_CAP"] = "PCT_SI_1"
-    room_rent_cap_per_day: float | None = Field(default=None, ge=0)
+    # an explicit cap must be positive; leave it null to use the rule (SINGLE_PRIVATE_AC -> the zone tariff)
+    room_rent_cap_per_day: float | None = Field(default=None, gt=0, le=500_000)
     availed_room_rent_per_day: float = Field(ge=0, le=500_000)
     copay_rate: float = Field(default=0.0, ge=0, le=0.9)
     consumables_covered: bool = False
     topup_sum_insured: float | None = Field(default=None, ge=0)
     topup_deductible: float | None = Field(default=None, ge=0)
+    treatment_zone: Literal["ZONE_1", "ZONE_2", "ZONE_3"] | None = None

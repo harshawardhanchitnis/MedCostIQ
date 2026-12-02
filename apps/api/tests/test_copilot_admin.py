@@ -10,7 +10,7 @@ from medcostiq_api.modules.copilot import service as copilot
 
 async def test_copilot_us_grounded(client: httpx.AsyncClient) -> None:
     est = (await client.post("/api/v1/predictions/estimate", json={"market": "US", "mode": "US_CLINICAL_MEPS",
-                                                                   "inputs": {"age": 50, "smoker": True}})).json()
+                                                                   "inputs": {"age": 50, "sex": "male", "smoker": True}})).json()
     plans = (await client.post("/api/v1/plans/optimize", json={
         "market": "US", "region": "TX", "age": 50, "spend": {"expected": est["expected_cost"], **{
             k: est["quantiles"][k] for k in ("p50", "p80", "p90")}}})).json()
@@ -66,21 +66,33 @@ async def test_copilot_llm_providers_with_mock_transport(settings, provider: str
                                 {"prediction": {"expected_cost": 1000, "quantiles": {"p90": 5000}}},
                                 transport=httpx.MockTransport(handler))
     assert out["answer"] == "LLM says hi" and out["provider"] == provider
-    assert "Expected annual cost" in json.dumps(seen["body"])
+    body = json.dumps(seen["body"])
+    assert "Expected annual cost" in body and copilot.FACTS_OPEN in body
+    # facts travel in the user turn; the system prompt holds only fixed instructions and market rules
+    system = {"ollama": lambda b: b["messages"][0]["content"], "openai": lambda b: b["messages"][0]["content"],
+              "gemini": lambda b: b["systemInstruction"]["parts"][0]["text"]}[provider](seen["body"])
+    assert "Expected annual cost" not in system and "What is my tail risk" not in system
+    limit = {"ollama": lambda b: b["options"]["num_predict"], "openai": lambda b: b["max_tokens"],
+             "gemini": lambda b: b["generationConfig"]["maxOutputTokens"]}[provider](seen["body"])
+    assert limit == copilot.MAX_OUTPUT_TOKENS
 
 
 async def test_copilot_llm_failure_falls_back(settings) -> None:
     settings.llm_provider = "openai"
     settings.openai_api_key = None
-    out = await copilot.explain(settings, "IN", "gst?", {})
+    ctx = {"prediction": {"expected_cost": 50000, "quantiles": {"p90": 150000}}}
+    out = await copilot.explain(settings, "IN", "gst?", ctx)
     assert out["provider"] == "none (fallback)" and "GST" in out["answer"]
+    # no figures at all: the provider is not asked, the answer says there is nothing to explain yet
+    empty = await copilot.explain(settings, "IN", "gst?", {})
+    assert empty["provider"] == "none" and "don't have an estimate" in empty["answer"]
 
     settings.llm_provider = "ollama"
 
     def boom(request: httpx.Request) -> httpx.Response:
         return httpx.Response(500)
 
-    out2 = await copilot.explain(settings, "US", "deductible?", {}, transport=httpx.MockTransport(boom))
+    out2 = await copilot.explain(settings, "US", "deductible?", ctx, transport=httpx.MockTransport(boom))
     assert out2["provider"] == "none (fallback)"
 
 

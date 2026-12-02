@@ -18,7 +18,9 @@ def create_engine(url: str) -> AsyncEngine:
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
         kwargs = {"connect_args": {"timeout": 30}}
     else:
-        kwargs.update(pool_size=10, max_overflow=20)
+        # pool_timeout: a request that cannot get a connection within 5 s fails with 503 (see exceptions.py)
+        # instead of queueing behind a starved pool indefinitely.
+        kwargs.update(pool_size=10, max_overflow=20, pool_timeout=5)
     engine = create_async_engine(url, **kwargs)
     if url.startswith("sqlite"):
 

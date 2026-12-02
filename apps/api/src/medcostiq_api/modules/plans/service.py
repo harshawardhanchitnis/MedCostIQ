@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.exceptions import AppError, market_mismatch, not_found
@@ -38,10 +38,22 @@ US_ENGINE = USBenefitEngine()
 IN_ENGINE = IndiaBenefitEngine()
 
 
+# Catalogue rule fields the engines do not price (APP-35). Returned in /plans/optimize "assumptions" so rankings
+# are not read as accounting for them.
+UNPRICED_RULES = {
+    "icu_cap_per_day": "ICU daily caps are not applied; the 45% IRDAI-exempt share (ICU, medicines, implants, "
+                       "diagnostics) is paid in full up to the sum insured.",
+    "restoration": "Sum-insured restoration is shown as a badge only; it is not added to the payout.",
+    "ncb_pct_per_year": "No-claim bonus increases to the sum insured are not modelled.",
+    "waiting_periods": "Initial, specific-illness and pre-existing-disease waiting periods are warnings only; claims "
+                       "are priced as payable.",
+}
+
+
 def premium_for(plan: InsurancePlan, age: int, *, tobacco: bool = False) -> float:
     rates = plan.rates
-    if not rates:
-        return 0.0
+    if not rates:  # never price a plan at zero because its rate table is missing (APP-35)
+        raise AppError(422, f"Plan {plan.plan_code} has no premium rate table", code="plan-without-rates")
     row = next((r for r in rates if r.age_min <= age <= r.age_max), None)
     if row is None:
         row = rates[0] if age < rates[0].age_min else rates[-1]
@@ -99,18 +111,31 @@ async def get_plan(session: AsyncSession, plan_code: str) -> InsurancePlan:
     return plan
 
 
-def _rules_match(plan: InsurancePlan, *, hsa_eligible: bool | None, sum_insured: float | None,
-                 no_room_cap: bool | None, consumables: bool | None, policy_type: str | None) -> bool:
+def age_eligible(plan: InsurancePlan, age: int) -> bool:
+    """Catalogue ``eligibility_min_age`` / ``eligibility_max_age`` (e.g. SENIOR plans from 60)."""
     r = plan.benefit_rules or {}
-    if hsa_eligible is not None and bool(r.get("hsa_eligible")) != hsa_eligible:
-        return False
-    if sum_insured is not None and float(r.get("sum_insured") or 0) != float(sum_insured):
-        return False
-    if no_room_cap and str(r.get("room_rent_rule", "")).upper() != "NO_CAP":
-        return False
-    if consumables and not r.get("consumables_covered"):
-        return False
-    return not (policy_type and str(r.get("policy_type", "")).upper() != policy_type.upper())
+    lo, hi = r.get("eligibility_min_age"), r.get("eligibility_max_age")
+    return not ((lo is not None and age < float(lo)) or (hi is not None and age > float(hi)))
+
+
+def _rule_filters(*, hsa_eligible: bool | None = None, sum_insured: float | None = None,
+                  no_room_cap: bool | None = None, consumables: bool | None = None,
+                  policy_types: set[str] | None = None) -> list[Any]:
+    """SQL predicates on ``benefit_rules`` JSON (JSON_EXTRACT on SQLite, ->> on PostgreSQL) plus 'has rate rows'."""
+    rules = InsurancePlan.benefit_rules
+    conds: list[Any] = [InsurancePlan.rates.any()]
+    if hsa_eligible is not None:
+        flag = func.coalesce(rules["hsa_eligible"].as_boolean(), False)
+        conds.append(flag if hsa_eligible else not_(flag))
+    if sum_insured is not None:
+        conds.append(rules["sum_insured"].as_float() == float(sum_insured))
+    if no_room_cap:
+        conds.append(func.upper(rules["room_rent_rule"].as_string()) == "NO_CAP")
+    if consumables:
+        conds.append(func.coalesce(rules["consumables_covered"].as_boolean(), False))
+    if policy_types:
+        conds.append(func.upper(rules["policy_type"].as_string()).in_(sorted(t.upper() for t in policy_types)))
+    return conds
 
 
 async def search_plans(session: AsyncSession, *, market: str, region: str | None = None, tier: str | None = None,
@@ -123,10 +148,10 @@ async def search_plans(session: AsyncSession, *, market: str, region: str | None
         stmt = stmt.where(InsurancePlan.region_code == region.upper())
     if tier:
         stmt = stmt.where(InsurancePlan.tier == tier.upper())
+    stmt = stmt.where(*_rule_filters(hsa_eligible=hsa_eligible, sum_insured=sum_insured, no_room_cap=no_room_cap,
+                                     consumables=consumables, policy_types={policy_type} if policy_type else None))
     plans = (await session.execute(stmt.order_by(InsurancePlan.plan_code))).scalars().all()
-    out = [plan_to_dict(p, age, tobacco) for p in plans
-           if _rules_match(p, hsa_eligible=hsa_eligible, sum_insured=sum_insured, no_room_cap=no_room_cap,
-                           consumables=consumables, policy_type=policy_type)]
+    out = [plan_to_dict(p, age, tobacco) for p in plans if age_eligible(p, age)]
     out.sort(key=lambda d: d.get("annual_premium", 0.0))
     return out[:limit]
 
@@ -145,26 +170,33 @@ async def spend_from_request(session: AsyncSession, models: ModelService, req: O
     q = pred["quantiles"]
     sp = SpendPoints(float(pred["expected_cost"]), float(q["p50"]), float(q["p80"]), float(q["p90"]))
     if req.market == "IN":
-        # outpatient consultations are not indemnified by retail hospitalisation policies
-        op = next((b for b in pred.get("service_breakdown", []) if b.get("key") == "outpatient"), None)
-        share = float(op["share"]) if op and op.get("share") is not None else 0.0
-        if 0 < share < 1:
+        share = outpatient_share(pred)
+        if share > 0:
             sp = SpendPoints(*(v * (1 - share) for v in (sp.expected, sp.p50, sp.p80, sp.p90)))
     return sp, pred
+
+
+def outpatient_share(pred: dict[str, Any]) -> float:
+    """Outpatient share of predicted spend: not indemnified by retail hospitalisation policies (India)."""
+    op = next((b for b in pred.get("service_breakdown", []) if b.get("key") == "outpatient"), None)
+    share = float(op["share"]) if op and op.get("share") is not None else 0.0
+    return share if 0 < share < 1 else 0.0
 
 
 async def optimize(session: AsyncSession, models: ModelService, req: OptimizeRequest) -> dict[str, Any]:
     spend, pred = await spend_from_request(session, models, req)
     region = req.region.upper()
-    stmt = select(InsurancePlan).where(InsurancePlan.market == req.market, InsurancePlan.region_code == region)
-    plans = list((await session.execute(stmt)).scalars().all())
-    if not plans:
+    n_plans = (await session.execute(select(func.count()).select_from(InsurancePlan).where(
+        InsurancePlan.market == req.market, InsurancePlan.region_code == region))).scalar_one()
+    if not n_plans:
         other = (await session.execute(
             select(InsurancePlan.market).where(InsurancePlan.region_code == region).limit(1)
         )).scalar_one_or_none()
         if other and other != req.market:
             raise market_mismatch(f"Region {region} belongs to market {other}")
         raise not_found(f"Plans for region {region}")
+    base_stmt = select(InsurancePlan).where(InsurancePlan.market == req.market, InsurancePlan.region_code == region,
+                                            *_rule_filters()).order_by(InsurancePlan.plan_code)
     assumptions: dict[str, Any] = {}
     plans_out: list[dict[str, Any]] = []
     bundles_out: list[dict[str, Any]] = []
@@ -173,7 +205,8 @@ async def optimize(session: AsyncSession, models: ModelService, req: OptimizeReq
         us = req.us or None
         hsa = us.hsa_contribution if us else 0.0
         rate = us.marginal_tax_rate if us else 0.22
-        candidates = [p for p in plans if not req.tier or p.tier == req.tier.upper()]
+        stmt = base_stmt.where(InsurancePlan.tier == req.tier.upper()) if req.tier else base_stmt
+        candidates = [p for p in (await session.execute(stmt)).scalars().all() if age_eligible(p, req.age)]
         results = [US_ENGINE.evaluate(quote(p, req.age, req.tobacco), spend, hsa_contribution=hsa,
                                       marginal_tax_rate=rate) for p in candidates]
         results.sort(key=lambda r: r.tco["expected"])
@@ -192,11 +225,14 @@ async def optimize(session: AsyncSession, models: ModelService, req: OptimizeReq
             zone = opts.treatment_zone or region
             room = DEFAULT_ROOM_RENT_BY_ZONE.get(zone, 5000.0) * ROOM_CATEGORY_MULTIPLIER.get(
                 opts.room_category or "SINGLE_PRIVATE_AC", 1.0)
-        wanted = {opts.policy_type} if opts.policy_type else ({"RETAIL_INDIVIDUAL", "SENIOR"} if req.age >= 60
+        wanted: set[str] = {opts.policy_type} if opts.policy_type else ({"RETAIL_INDIVIDUAL", "SENIOR"} if req.age >= 60
                                                                 else {"RETAIL_INDIVIDUAL"})
         sec = opts.sec80d.model_dump()
-        bases = [p for p in plans if p.tier == "BASE" and str((p.benefit_rules or {}).get("policy_type")) in wanted]
-        topups = [p for p in plans if p.tier == "SUPER_TOPUP"]
+        bases = [p for p in (await session.execute(base_stmt.where(InsurancePlan.tier == "BASE",
+                                                                    *_rule_filters(policy_types=wanted)))).scalars().all()
+                 if age_eligible(p, req.age)]
+        topups = [p for p in (await session.execute(base_stmt.where(InsurancePlan.tier == "SUPER_TOPUP"))).scalars().all()
+                  if age_eligible(p, req.age)]
         kw: dict[str, Any] = {"age": req.age, "availed_room_rent": room, "sec80d": sec, "has_ped": opts.has_ped,
                               "treatment_zone": opts.treatment_zone}
         base_res = [IN_ENGINE.evaluate(quote(p, req.age, req.tobacco), spend, **kw) for p in bases]
@@ -218,7 +254,8 @@ async def optimize(session: AsyncSession, models: ModelService, req: OptimizeReq
         assumptions = {"availed_room_rent_per_day": room, "room_category": opts.room_category or "SINGLE_PRIVATE_AC",
                        "policy_types": sorted(wanted),
                        "split": "55% associated (room/nursing/surgeon/OT) vs 45% IRDAI-exempt (ICU/medicines/implants/diagnostics)",
-                       "gst": "0% on retail individual/floater/senior policies; 18% on corporate GMC"}
+                       "gst": "0% on retail individual/floater/senior policies; 18% on corporate GMC",
+                       "not_priced": UNPRICED_RULES}
     return {
         "market": req.market,
         "currency": "USD" if req.market == "US" else "INR",

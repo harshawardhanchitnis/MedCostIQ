@@ -1,44 +1,82 @@
-"""Redis sorted-set sliding-window rate limiter exposed as FastAPI dependencies."""
+"""Redis sorted-set sliding-window rate limiter exposed as FastAPI dependencies, plus client-address resolution."""
 
 from __future__ import annotations
 
+import hashlib
+import ipaddress
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 
 from fastapi import Request
 
 from .exceptions import AppError
 
+LOGIN_FAILURE_WINDOW_S = 15 * 60
+
+
+def _ip(value: str) -> str | None:
+    try:
+        return str(ipaddress.ip_address(value.strip()))
+    except ValueError:
+        return None
+
+
+def resolve_client_ip(peer: str | None, forwarded_for: str | None, trusted_proxy_count: int,
+                      trusted_proxies: Sequence[str] = ()) -> str:
+    """The client address, trusting ``X-Forwarded-For`` only as far as the deployment's own proxies vouch for it.
+
+    Each of the ``trusted_proxy_count`` proxies in front of the API appends the address of the peer it received the
+    request from, so the client is the ``trusted_proxy_count``-th entry from the **right**. Anything further left was
+    supplied by the client and is never used. With no trusted proxies, with a socket peer outside
+    ``trusted_proxies`` (when that allowlist is set), or with a header that is shorter than the proxy chain or not an
+    IP address, the socket peer is used.
+    """
+    peer_addr = peer or "unknown"
+    if trusted_proxy_count <= 0 or not forwarded_for:
+        return peer_addr
+    if trusted_proxies:
+        p = _ip(peer_addr)
+        if p is None or not any(ipaddress.ip_address(p) in ipaddress.ip_network(n, strict=False)
+                                for n in trusted_proxies):
+            return peer_addr
+    hops = [h.strip() for h in forwarded_for.split(",") if h.strip()]
+    if len(hops) < trusted_proxy_count:
+        return peer_addr
+    return _ip(hops[-trusted_proxy_count]) or peer_addr
+
 
 def client_ip(request: Request) -> str:
     settings = request.app.state.settings
-    if settings.trust_proxy_headers:
-        fwd = request.headers.get("x-forwarded-for")
-        if fwd:
-            return fwd.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    # several X-Forwarded-For lines are equivalent to one comma-joined value (RFC 9110 5.3)
+    xff = ", ".join(request.headers.getlist("x-forwarded-for")) or None
+    return resolve_client_ip(request.client.host if request.client else None, xff, settings.trusted_proxy_count,
+                             settings.trusted_proxies)
 
 
-async def hit(redis: object, key: str, limit: int, window_s: int) -> tuple[bool, int, int]:
-    """Record a hit; return ``(allowed, remaining, retry_after_seconds)``."""
+async def hit(redis: object, key: str, limit: int, window_s: int, *, member: str | None = None) -> tuple[bool, int, int]:
+    """Record a hit; return ``(allowed, remaining, retry_after_seconds)``.
+
+    Atomic: one MULTI/EXEC adds this hit *then* counts, so concurrent callers each see every hit that precedes them
+    and at most ``limit`` are allowed. A refused hit removes its own entry again.
+    """
     now_ms = int(time.time() * 1000)
     window_ms = window_s * 1000
-    pipe = redis.pipeline()  # type: ignore[attr-defined]
+    member = member or f"{now_ms}:{uuid.uuid4().hex}"
+    pipe = redis.pipeline(transaction=True)  # type: ignore[attr-defined]
     pipe.zremrangebyscore(key, 0, now_ms - window_ms)
+    pipe.zadd(key, {member: now_ms})
     pipe.zcard(key)
     pipe.zrange(key, 0, 0, withscores=True)
+    pipe.expire(key, window_s + 1)
     res = await pipe.execute()
-    count = int(res[1])
-    if count >= limit:
-        oldest = res[2][0][1] if res[2] else now_ms
+    count = int(res[2])
+    if count > limit:
+        await redis.zrem(key, member)  # type: ignore[attr-defined]
+        oldest = res[3][0][1] if res[3] else now_ms
         retry = max(1, int((oldest + window_ms - now_ms) / 1000) + 1)
         return False, 0, retry
-    pipe2 = redis.pipeline()  # type: ignore[attr-defined]
-    pipe2.zadd(key, {f"{now_ms}:{uuid.uuid4().hex[:8]}": now_ms})
-    pipe2.expire(key, window_s + 1)
-    await pipe2.execute()
-    return True, max(0, limit - count - 1), 0
+    return True, max(0, limit - count), 0
 
 
 def rate_limit(bucket: str, per_minute: int | Callable[[object], int]) -> Callable[[Request], Awaitable[None]]:
@@ -57,8 +95,34 @@ def rate_limit(bucket: str, per_minute: int | Callable[[object], int]) -> Callab
     return _dep
 
 
+def _account_key(email: str) -> str:
+    return "rl:login-account:" + hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()[:32]
+
+
+async def reserve_login_attempt(request: Request, email: str) -> str | None:
+    """Per-account login throttle (any source address). Returns a token to pass to :func:`release_login_attempt`
+    when the attempt succeeds, so only failures count; raises 429 once the account's failure budget is spent."""
+    settings = request.app.state.settings
+    if not settings.rate_limit_enabled:
+        return None
+    member = f"{int(time.time() * 1000)}:{uuid.uuid4().hex}"
+    allowed, _, retry = await hit(request.app.state.redis, _account_key(email),
+                                  settings.rate_limit_login_failures_per_account, LOGIN_FAILURE_WINDOW_S,
+                                  member=member)
+    if not allowed:
+        raise AppError(429, f"Too many failed sign-ins for this account; retry in {retry}s", code="rate-limited",
+                       headers={"Retry-After": str(retry)})
+    return member
+
+
+async def release_login_attempt(request: Request, email: str, member: str | None) -> None:
+    if member is not None:
+        await request.app.state.redis.zrem(_account_key(email), member)
+
+
 auth_limit = rate_limit("auth", lambda s: s.rate_limit_auth_per_minute)  # type: ignore[attr-defined]
 # Silent session refresh runs on every full page load, so it gets its own, roomier bucket than credential attempts
 refresh_limit = rate_limit("refresh", lambda s: s.rate_limit_refresh_per_minute)  # type: ignore[attr-defined]
 predict_limit = rate_limit("predict", lambda s: s.rate_limit_predict_per_minute)  # type: ignore[attr-defined]
+#: Applied to every /api/v1 router in main.py (FastAPI runs a dependency declared twice only once per request).
 default_limit = rate_limit("default", lambda s: s.rate_limit_default_per_minute)  # type: ignore[attr-defined]

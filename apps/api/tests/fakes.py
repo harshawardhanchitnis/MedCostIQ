@@ -21,6 +21,8 @@ def _reference_stats(mode: str) -> dict[str, Any]:
             lo, hi = float(f.min or 0), float(f.max or 100)
             mid = float(f.default if f.default is not None else (lo + hi) / 2)
             sample = np.clip(rng.normal(mid, (hi - lo) / 8, 400), lo, hi)
+            if f.kind == "integer":  # same encoding as real artefacts: integer features have integer samples
+                sample = np.round(sample)
             edges = np.quantile(sample, np.linspace(0, 1, 11))
             edges[0], edges[-1] = lo, hi
             edges = np.unique(edges)
@@ -28,7 +30,8 @@ def _reference_stats(mode: str) -> dict[str, Any]:
             out[f.name] = {"kind": "numeric", "edges": edges.tolist(), "probs": (counts / counts.sum()).tolist(),
                            "sample": sample.round(2).tolist()}
         elif f.kind == "boolean":
-            out[f.name] = {"kind": "categorical", "probs": {"false": 0.8, "true": 0.2}}
+            # real artefacts key booleans by str(value), i.e. "True"/"False" (medcostiq_ml.drift)
+            out[f.name] = {"kind": "categorical", "probs": {"False": 0.8, "True": 0.2}}
         else:
             cats = list(f.categories or [])
             out[f.name] = {"kind": "categorical", "probs": {c: 1 / len(cats) for c in cats}}

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import secrets
 import uuid
 from collections.abc import Awaitable, Callable
@@ -35,11 +37,32 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def validate_password_strength(password: str) -> None:
+# Fragments that make a password guessable regardless of length (lower-case comparison).
+_COMMON_FRAGMENTS = ("password", "passw0rd", "qwerty", "asdfgh", "zxcvbn", "letmein", "welcome", "iloveyou",
+                     "123456", "654321", "abcdef", "medcostiq")
+
+
+def validate_password_strength(password: str, email: str | None = None) -> None:
+    """Dependency-free strength check: length, letters + digits, variety, no common words, repeats or e-mail."""
+
+    def weak(msg: str) -> AppError:
+        return AppError(422, msg, code="weak-password")
+
+    lowered = password.lower()
     if len(password) < 10:
-        raise AppError(422, "Password must be at least 10 characters", code="weak-password")
+        raise weak("Password must be at least 10 characters")
     if not any(c.isalpha() for c in password) or not any(c.isdigit() for c in password):
-        raise AppError(422, "Password must contain letters and digits", code="weak-password")
+        raise weak("Password must contain letters and digits")
+    if len(set(lowered)) < 6:
+        raise weak("Password must use at least 6 different characters")
+    if any(f in lowered for f in _COMMON_FRAGMENTS):
+        raise weak("Password contains a common word or sequence")
+    n = len(password)
+    if any(n % size == 0 and password[:size] * (n // size) == password for size in range(1, n // 2 + 1)):
+        raise weak("Password must not be a repeated pattern")
+    local = (email or "").split("@")[0].lower()
+    if len(local) >= 4 and local in lowered:
+        raise weak("Password must not contain your e-mail address")
 
 
 def create_access_token(settings: Settings, user: User) -> tuple[str, int]:
@@ -86,6 +109,15 @@ def hash_refresh_token(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def successor_refresh_token(settings: Settings, predecessor_raw: str, successor_id: uuid.UUID) -> str:
+    """The refresh token that replaces ``predecessor_raw`` (deterministic, so a replay of the predecessor within the
+    grace window can be handed the *same* successor instead of a new one). Only someone holding the predecessor
+    token *and* the server secret can compute it; the database stores hashes only."""
+    key = hashlib.sha256(b"medcostiq-refresh-successor:" + settings.jwt_secret.get_secret_value().encode()).digest()
+    mac = hmac.new(key, predecessor_raw.encode("utf-8") + b":" + successor_id.bytes, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(mac).rstrip(b"=").decode("ascii")
+
+
 def _bearer(request: Request) -> str | None:
     auth = request.headers.get("authorization", "")
     if auth.lower().startswith("bearer "):
@@ -120,12 +152,16 @@ async def get_optional_user(request: Request, session: AsyncSession = Depends(ge
     return await _load_user(request, session, token)
 
 
-async def get_user_for_stream(request: Request, session: AsyncSession = Depends(get_db)) -> User:
-    """SSE endpoints: Authorization header preferred; ``?access_token=`` accepted because EventSource can't set headers."""
-    token = _bearer(request) or request.query_params.get("access_token")
+async def get_user_for_stream(request: Request) -> User:
+    """SSE endpoints: Authorization header only (a token in the URL ends up in access logs and history).
+
+    Uses its own short-lived session instead of ``get_db`` so a long-lived stream does not pin a pooled connection.
+    """
+    token = _bearer(request)
     if not token:
-        raise AppError(401, "Authentication required", code="auth-required")
-    return await _load_user(request, session, token)
+        raise AppError(401, "Authentication required", code="auth-required", headers={"WWW-Authenticate": "Bearer"})
+    async with request.app.state.sessionmaker() as session:
+        return await _load_user(request, session, token)
 
 
 def require_role(minimum: str) -> Callable[..., Awaitable[User]]:

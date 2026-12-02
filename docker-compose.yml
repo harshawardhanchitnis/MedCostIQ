@@ -1,8 +1,14 @@
 # MedCostIQ - one-command local stack:   docker compose up --build
 #   web      http://localhost:3000   (Next.js, proxies /api/v1 -> api)
-#   api      http://localhost:8000   (FastAPI, docs at /docs, metrics at /metrics)
+#   api      http://localhost:8000   (FastAPI, docs at /docs, Prometheus metrics at /metrics)
 #   worker   ARQ batch scoring (Redis queue + SSE progress)
+#   migrate  one-shot: Alembic migrations + idempotent seed, then exits (api and worker wait for it)
 # Optional profiles:  --profile mlflow  (http://localhost:5000)   --profile observability  (Prometheus :9090)
+#
+# Secure by default: published ports listen on 127.0.0.1 only (set BIND_ADDRESS=0.0.0.0 to expose them), and no
+# signing key is committed. With ENVIRONMENT=development and JWT_SECRET unset, the entrypoint generates a random
+# secret into the apivar volume on first boot. Every other ENVIRONMENT refuses to start without a strong JWT_SECRET,
+# COOKIE_SECURE=true and (if SEED_DEMO_USERS=true) a private DEMO_PASSWORD.
 name: medcostiq
 
 x-api-env: &api-env
@@ -11,14 +17,19 @@ x-api-env: &api-env
   REDIS_URL: redis://redis:6379/0
   REDIS_REQUIRED: "true"
   BATCH_INLINE: "false"
-  JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-secret-change-me-please-0123456789}
-  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  JWT_SECRET: ${JWT_SECRET:-}
+  COOKIE_SECURE: ${COOKIE_SECURE:-}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
-  TRUST_PROXY_HEADERS: "true"
+  # Browser traffic reaches the API through the web container, which appends the real peer to X-Forwarded-For
+  # (apps/web/forwarded-for.cjs): trust exactly that one hop. Anything the client sends further left is ignored.
+  TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-1}
+  METRICS_TOKEN: ${METRICS_TOKEN:-}
   ARTIFACTS_DIR: /app/ml/artifacts
   FIXTURES_DIR: /app/data/fixtures
   STORAGE_DIR: /app/var
-  SEED_DEMO_USERS: ${SEED_DEMO_USERS:-true}
+  # empty = auto: demo users only when ENVIRONMENT is development/test
+  SEED_DEMO_USERS: ${SEED_DEMO_USERS:-}
+  DEMO_PASSWORD: ${DEMO_PASSWORD:-MedCostIQ!2026}
   LLM_PROVIDER: ${LLM_PROVIDER:-none}
   OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
   GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -26,10 +37,11 @@ x-api-env: &api-env
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
   RATE_LIMIT_AUTH_PER_MINUTE: ${RATE_LIMIT_AUTH_PER_MINUTE:-10}
   RATE_LIMIT_REFRESH_PER_MINUTE: ${RATE_LIMIT_REFRESH_PER_MINUTE:-60}
+  RATE_LIMIT_DEFAULT_PER_MINUTE: ${RATE_LIMIT_DEFAULT_PER_MINUTE:-300}
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-medcostiq}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-medcostiq-dev-only}
@@ -44,7 +56,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -53,23 +65,38 @@ services:
       retries: 20
     restart: unless-stopped
 
-  api:
+  migrate:
+    # One-shot: migrations and the idempotent seed run once per `up`, not in every (possibly scaled) API replica.
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     image: medcostiq-api:local
+    command: ["init"]
     environment: *api-env
-    ports:
-      - "8000:8000"
     volumes:
       - apivar:/app/var
     depends_on:
       postgres:
         condition: service_healthy
+    restart: "no"
+
+  api:
+    image: medcostiq-api:local
+    environment:
+      <<: *api-env
+      RUN_MIGRATIONS: "false"
+      RUN_SEED: "false"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:8000:8000"
+    volumes:
+      - apivar:/app/var
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=4).status == 200 else 1)"]
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4).status == 200 else 1)"]
       interval: 10s
       timeout: 5s
       retries: 30
@@ -97,12 +124,12 @@ services:
     build:
       context: apps/web
       dockerfile: Dockerfile
+      args:
+        # baked into the Next.js rewrite at build time; changing it requires a rebuild
+        API_INTERNAL_URL: http://api:8000
     image: medcostiq-web:local
-    environment:
-      API_INTERNAL_URL: http://api:8000
-      NODE_ENV: production
     ports:
-      - "3000:3000"
+      - "${BIND_ADDRESS:-127.0.0.1}:3000:3000"
     depends_on:
       api:
         condition: service_healthy
@@ -116,21 +143,21 @@ services:
 
   mlflow:
     profiles: ["mlflow"]
-    image: ghcr.io/mlflow/mlflow:v2.22.0
+    image: ghcr.io/mlflow/mlflow:v2.22.0@sha256:191fb7f5390f92ee7f95b3a08a77ce9eb4c01dd2721107ec2460e5ba37a0a97c
     command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000",
               "--backend-store-uri", "sqlite:////mlflow/mlflow.db", "--default-artifact-root", "/mlflow/artifacts"]
     ports:
-      - "5000:5000"
+      - "${BIND_ADDRESS:-127.0.0.1}:5000:5000"
     volumes:
       - mlflow:/mlflow
 
   prometheus:
     profiles: ["observability"]
-    image: prom/prometheus:v2.55.1
+    image: prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3
     volumes:
       - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
-      - "9090:9090"
+      - "${BIND_ADDRESS:-127.0.0.1}:9090:9090"
     depends_on:
       - api
 

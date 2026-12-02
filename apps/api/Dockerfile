@@ -1,6 +1,7 @@
 # MedCostIQ API + ARQ worker image. Build context = repository root:
 #   docker build -f apps/api/Dockerfile -t medcostiq-api .
-FROM python:3.13-slim AS runtime
+# Base image pinned by digest (python:3.13-slim, multi-arch index) for reproducible builds; bump deliberately.
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -16,7 +17,8 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Dependency layer (cached unless pyproject/constraints change)
+# Dependency layer (cached unless pyproject/constraints change). constraints.txt pins the direct runtime
+# dependencies exactly; it is not a hashed lock of the full transitive closure (see apps/api/constraints.txt).
 COPY apps/api/constraints.txt apps/api/constraints.txt
 COPY ml/pyproject.toml ml/pyproject.toml
 COPY ml/medcostiq_ml ml/medcostiq_ml

@@ -45,3 +45,10 @@ def get_spec(mode: str) -> Any:
 def coerce_payload(spec: Any, payload: dict[str, Any], *, strict: bool = True) -> dict[str, Any]:
     out: dict[str, Any] = features.coerce_payload(spec, payload, strict=strict)
     return out
+
+
+def coerce_payload_report(spec: Any, payload: dict[str, Any], *, strict: bool = True,
+                          require: bool = False) -> tuple[dict[str, Any], list[str]]:
+    """Validate like ``coerce_payload`` and also return the names of fields filled with their defaults."""
+    clean, defaults = features.coerce_payload_report(spec, payload, strict=strict, require=require)
+    return dict(clean), list(defaults)

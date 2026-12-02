@@ -14,6 +14,23 @@ from ...db.models import ModelVersion
 router = APIRouter(prefix="/meta", tags=["meta"])
 
 
+@router.get("/config")
+async def public_config(request: Request) -> dict[str, Any]:
+    """Runtime flags for the web app. The demo-account panel (and its password) is served from here, only in
+    development/test with demo seeding on, so neither ever ships in the web bundle (APP-16)."""
+    from ...seed import DEMO_USERS
+
+    settings = request.app.state.settings
+    if not settings.demo_accounts_public:
+        return {"demo_accounts_enabled": False, "demo_accounts": [], "demo_password": None}
+    return {
+        "demo_accounts_enabled": True,
+        "demo_accounts": [{"email": email, "name": name, "role": role, "preferred_market": market}
+                          for email, name, role, market in DEMO_USERS],
+        "demo_password": settings.demo_password.get_secret_value(),
+    }
+
+
 @router.get("/markets")
 async def markets() -> list[dict[str, Any]]:
     return [{"market": k, **v} for k, v in MARKETS.items()]
