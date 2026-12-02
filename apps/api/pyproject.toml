@@ -47,6 +47,8 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-q"
+# a test still running after 5 minutes is hung: dump every thread's stack so the log shows where
+faulthandler_timeout = 300
 markers = [
   "postgres: needs a real PostgreSQL (TEST_POSTGRES_URL) and Redis (TEST_REDIS_URL); skipped when they are unset",
 ]
