@@ -10,7 +10,7 @@ import { AXIS_STROKE, AXIS_TICK, ChartLegend, ChartTooltipBox, GRID_STROKE } fro
 import { Figure, FigureRow, Label, Note, PageHeader, Section, Sheet, SheetHead, Tag, type TagTone } from "@/components/ui/primitives";
 import { Progress, Segmented, Select, Slider } from "@/components/ui/radix";
 import { downloadFile, fetchText, streamSSE } from "@/lib/api/client";
-import { useBatchJob, useBatchJobs, useCreateBatchJob, useStopLoss } from "@/lib/api/hooks";
+import { useBatchJob, useBatchJobs, useBatchLimits, useCreateBatchJob, useDeleteBatchJob, useStopLoss } from "@/lib/api/hooks";
 import type { BatchJob, CohortSummary, Market, ModeName } from "@/lib/api/types";
 import { formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/format";
 import { IN_SUM_INSURED_TIERS } from "@/lib/market";
@@ -18,7 +18,40 @@ import { useMarket } from "@/lib/market-context";
 import { MODE_LABEL, MODES_BY_MARKET } from "@/lib/modes";
 import { cn, parseCsv } from "@/lib/utils";
 
-const MAX_BYTES = 10 * 1024 * 1024;
+/** "5 MB" style size for the upload limit the API publishes. */
+export function formatMegabytes(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
+}
+
+/** Client-side pre-check of a chosen file against the API's limits; null when it may be uploaded. */
+export function uploadProblem(file: { name: string; size: number }, maxBytes: number | null | undefined): string | null {
+  if (!/\.csv$/i.test(file.name)) return "Choose a .csv file.";
+  if (maxBytes && file.size > maxBytes) return `That file is over ${formatMegabytes(maxBytes)}. Split it and upload the parts.`;
+  return null;
+}
+
+/** Progress streams end after a few minutes with a `reconnect` event; follow them until the job is done. */
+export async function followJobEvents(
+  path: string,
+  onEvent: (e: { event: string; data: string }) => void,
+  signal: AbortSignal,
+  open: typeof streamSSE = streamSSE,
+  maxStreams = 30,
+): Promise<void> {
+  for (let i = 0; i < maxStreams && !signal.aborted; i++) {
+    let again = false;
+    await open(
+      path,
+      (e) => {
+        if (e.event === "reconnect") again = true;
+        else onEvent(e);
+      },
+      signal,
+    );
+    if (!again) return;
+  }
+}
 
 const STATUS: Record<string, { label: string; tone: TagTone }> = {
   QUEUED: { label: "Queued", tone: "neutral" },
@@ -221,7 +254,8 @@ function StopLossPanel({ job, market }: { job: BatchJob; market: Market }) {
   );
 }
 
-function JobDetail({ jobId, market, onFinished }: { jobId: string; market: Market; onFinished?: () => void }) {
+function JobDetail({ jobId, market, onFinished, onDeleted }: { jobId: string; market: Market; onFinished?: () => void; onDeleted?: () => void }) {
+  const remove = useDeleteBatchJob();
   const [live, setLive] = useState<{ processed: number; total: number; status: string } | null>(null);
   const [streamFailed, setStreamFailed] = useState(false);
   const job = useBatchJob(jobId, streamFailed);
@@ -234,7 +268,7 @@ function JobDetail({ jobId, market, onFinished }: { jobId: string; market: Marke
     setLive(null);
     setStreamFailed(false);
     setCsv(null);
-    streamSSE(
+    followJobEvents(
       `/batch/jobs/${jobId}/events`,
       (e) => {
         try {
@@ -289,11 +323,23 @@ function JobDetail({ jobId, market, onFinished }: { jobId: string; market: Marke
             </Tag>
             <span className="text-[13px] text-muted">{streamFailed ? "Live updates unavailable, checking every few seconds" : "Live updates on"}</span>
           </div>
+          {status === "COMPLETED" || status === "FAILED" ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(jobId, { onSuccess: () => onDeleted?.() })}
+              data-testid="batch-delete"
+            >
+              Delete run and files
+            </Button>
+          ) : null}
           <span className="fig text-sm text-muted" data-testid="batch-progress-text">
             {formatNumber(processed)} of {formatNumber(total)} rows
           </span>
         </div>
         <Progress value={pct} label="Pricing progress" />
+        {remove.isError ? <ErrorState error={remove.error} /> : null}
         {j?.error_message ? (
           <Note tone="bad" title="The run failed">
             {j.error_message}
@@ -356,6 +402,8 @@ export function BatchClient() {
   const inputRef = useRef<HTMLInputElement>(null);
   const create = useCreateBatchJob();
   const jobs = useBatchJobs(market, true);
+  const limits = useBatchLimits(true);
+  const maxBytes = limits.data?.max_bytes ?? null;
 
   useEffect(() => {
     setMode(config.clinicalMode);
@@ -363,13 +411,16 @@ export function BatchClient() {
     setFile(null);
   }, [config.clinicalMode]);
 
-  const pick = useCallback((f: File | undefined) => {
-    setFileErr(null);
-    if (!f) return;
-    if (!/\.csv$/i.test(f.name)) return setFileErr("Choose a .csv file.");
-    if (f.size > MAX_BYTES) return setFileErr("That file is over 10 MB. Split it and upload the parts.");
-    setFile(f);
-  }, []);
+  const pick = useCallback(
+    (f: File | undefined) => {
+      setFileErr(null);
+      if (!f) return;
+      const problem = uploadProblem(f, maxBytes);
+      if (problem) return setFileErr(problem);
+      setFile(f);
+    },
+    [maxBytes],
+  );
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -436,7 +487,9 @@ export function BatchClient() {
                 <FileSpreadsheet className="size-7 shrink-0 text-muted" aria-hidden />
                 <div className="min-w-0">
                   <p className="truncate text-[15px] font-semibold">{file ? file.name : "Drop a census CSV here"}</p>
-                  <p className="text-[13px] text-muted">{file ? `${(file.size / 1024).toFixed(1)} KB, ready to upload` : "or click to choose one. Up to 10 MB."}</p>
+                  <p className="text-[13px] text-muted">{file
+                      ? `${(file.size / 1024).toFixed(1)} KB, ready to upload`
+                      : `or click to choose one.${maxBytes ? ` Up to ${formatMegabytes(maxBytes)}.` : ""}`}</p>
                 </div>
                 <input ref={inputRef} type="file" accept=".csv,text/csv" className="sr-only" data-testid="file-input" onChange={(e) => pick(e.target.files?.[0])} />
               </div>
@@ -465,9 +518,11 @@ export function BatchClient() {
                   <Download className="size-4" aria-hidden /> Sample census, 500 rows
                 </button>
               </div>
-              <Note title="No personal identifiers">
-                Leave out names, SSNs, Aadhaar and PAN numbers, phone numbers and exact birth dates. Files with those columns are rejected, following
-                HIPAA and DPDP Act 2023 principles.
+              <Note title="Model inputs only">
+                Only member_id, relationship and the model&apos;s input columns are accepted. Names, SSNs, Aadhaar and PAN numbers, phone numbers, birth
+                dates and any other column are {limits.data?.pii_policy === "strip" ? "removed before the file is stored" : "refused"}. Member ids are
+                replaced with a pseudonym, the upload is deleted once it is priced, and results are kept for{" "}
+                {limits.data?.retention_days ?? 7} days.
               </Note>
             </section>
 
@@ -506,7 +561,13 @@ export function BatchClient() {
           </div>
           <div className="min-w-0">
             {jobId ? (
-              <JobDetail key={jobId} jobId={jobId} market={market} onFinished={() => void jobs.refetch()} />
+              <JobDetail
+                key={jobId}
+                jobId={jobId}
+                market={market}
+                onFinished={() => void jobs.refetch()}
+                onDeleted={() => setJobId(null)}
+              />
             ) : (
               <EmptyState icon={<ShieldPlus />} title="Upload a census to start pricing">
                 Members are priced by a background worker, and progress updates here as it goes. You can also open an earlier run from the list.

@@ -57,16 +57,31 @@ function SpendEditor({ market, value, onChange, fromEstimate }: { market: Market
   );
 }
 
+const SHOWN_ON_PHONES = 3;
+
 function Results({ data, market, filter }: { data: OptimizeResponse; market: Market; filter: (p: PlanTCO) => boolean }) {
   const [metric, setMetric] = useState<"tco" | "oop">("tco");
+  // On phones every card is tall, so only the first few are shown until asked (APP-34).
+  const [showAll, setShowAll] = useState(false);
+  const collapsed = (i: number) => (!showAll && i >= SHOWN_ON_PHONES ? "hidden sm:block" : undefined);
   const plans = data.plans.filter(filter);
   const bundles = (data.bundles ?? []).filter(filter);
   const bestAvg = data.plans.find((p) => p.plan_code === data.best.expected);
   const bestBad = data.plans.find((p) => p.plan_code === data.best.p90);
   const word = market === "US" ? "plan" : "policy";
+  const notPriced = data.assumptions?.not_priced as Record<string, string> | undefined;
 
   return (
     <div className="space-y-12" data-testid="optimize-result">
+      {notPriced && Object.keys(notPriced).length > 0 ? (
+        <Note tone="info" title="What this ranking does not price">
+          <ul className="list-disc space-y-1 pl-5" data-testid="not-priced">
+            {Object.entries(notPriced).map(([key, text]) => (
+              <li key={key}>{text}</li>
+            ))}
+          </ul>
+        </Note>
+      ) : null}
       {bestAvg ? (
         <div className="space-y-1.5 border-l-[3px] border-ink pl-4">
           <p className="text-[17px]">
@@ -113,7 +128,9 @@ function Results({ data, market, filter }: { data: OptimizeResponse; market: Mar
         <Section title="Base policy plus super top-up" description="A smaller base policy with a top-up that starts paying where the base stops.">
           <div className="border-t-2 border-ink">
             {bundles.map((p, i) => (
-              <PlanCard key={`b-${p.plan_code}-${p.india?.topup_plan_code ?? i}`} plan={p} rank={i + 1} market={market} />
+              <div key={`b-${p.plan_code}-${p.india?.topup_plan_code ?? i}`} className={collapsed(i)}>
+                <PlanCard plan={p} rank={i + 1} market={market} />
+              </div>
             ))}
           </div>
         </Section>
@@ -125,17 +142,23 @@ function Results({ data, market, filter }: { data: OptimizeResponse; market: Mar
         ) : (
           <div className="border-t-2 border-ink">
             {plans.map((p, i) => (
-              <PlanCard
-                key={p.plan_code}
-                plan={p}
-                rank={i + 1}
-                market={market}
-                bestExpected={data.best.expected === p.plan_code}
-                bestP90={data.best.p90 === p.plan_code}
-              />
+              <div key={p.plan_code} className={collapsed(i)}>
+                <PlanCard
+                  plan={p}
+                  rank={i + 1}
+                  market={market}
+                  bestExpected={data.best.expected === p.plan_code}
+                  bestP90={data.best.p90 === p.plan_code}
+                />
+              </div>
             ))}
           </div>
         )}
+        {!showAll && (plans.length > SHOWN_ON_PHONES || bundles.length > SHOWN_ON_PHONES) ? (
+          <Button variant="outline" className="w-full sm:hidden" onClick={() => setShowAll(true)} data-testid="show-all-plans">
+            Show all {plans.length + bundles.length} {word === "plan" ? "plans" : "policies"}
+          </Button>
+        ) : null}
       </Section>
     </div>
   );

@@ -1,5 +1,35 @@
 import { describe, expect, it } from "vitest";
+import golden from "./__fixtures__/room_rent_golden.json";
+import type { RoomRentSimRequest, RoomRentSimResult } from "./api/types";
 import { eligibleRoomCap, sec80dCredit, simulateRoomRent } from "./india-benefits";
+
+const NUMERIC_FIELDS = [
+  "rho", "s_assoc", "s_exempt", "admissible", "proportionate_deduction_penalty_inr", "consumables_deduction_inr",
+  "copay_inr", "copay_nominal_inr", "base_payout", "topup_payout", "oop", "sum_insured_overflow_inr",
+  "room_rent_cap_per_day",
+] as const;
+
+describe("parity with the API engine (golden vectors from POST /plans/india/room-rent-sim)", () => {
+  it("has at least 50 vectors", () => {
+    expect(golden.vectors.length).toBeGreaterThanOrEqual(50);
+  });
+
+  it.each(golden.vectors.map((v, i) => [i, v.request as RoomRentSimRequest, v.response as RoomRentSimResult] as const))(
+    "vector %i matches every numeric field to 0.01",
+    (_i, request, server) => {
+      const local = simulateRoomRent(request);
+      for (const f of NUMERIC_FIELDS) {
+        const want = server[f] ?? null;
+        const got = local[f] ?? null;
+        if (want === null) expect(got, f).toBeNull();
+        else expect(Math.abs((got as number) - want), `${f}: ${got} vs ${want}`).toBeLessThanOrEqual(0.01);
+      }
+      // the itemised deductions add up to what the patient pays
+      const items = local.proportionate_deduction_penalty_inr + local.consumables_deduction_inr + local.copay_inr + local.sum_insured_overflow_inr;
+      expect(Math.abs(items - local.oop)).toBeLessThan(0.01);
+    },
+  );
+});
 
 describe("IRDAI room-rent proportionate deduction math", () => {
   const base = { hospital_bill: 400000, sum_insured: 500000, room_rent_rule: "PCT_SI_1" as const, availed_room_rent_per_day: 10000 };
@@ -14,6 +44,18 @@ describe("IRDAI room-rent proportionate deduction math", () => {
     expect(r.admissible).toBeCloseTo(0.5 * 220000 + 180000);
     expect(r.proportionate_deduction_penalty_inr).toBeCloseTo(110000);
     expect(r.oop).toBeCloseTo(400000 - 290000);
+  });
+
+  it("review reproduction: a top-up pays only admissible charges, deductible defaults to the base SI", () => {
+    const r = simulateRoomRent({ hospital_bill: 1000000, sum_insured: 500000, room_rent_rule: "PCT_SI_1", availed_room_rent_per_day: 10000,
+      topup_sum_insured: 2000000, topup_deductible: 300000 });
+    expect(r.oop).toBeCloseTo(333000); // the old mirror showed 1,33,000 (server 3,33,000)
+    expect(simulateRoomRent({ ...base, topup_sum_insured: 2000000 }).topup_payout).toBe(0); // deductible = SI, not 0
+  });
+
+  it("resolves SINGLE_PRIVATE_AC to the zone tariff and caps PCT_SI_2 at 5,000", () => {
+    expect(eligibleRoomCap("SINGLE_PRIVATE_AC", 500000, null, "ZONE_2")).toBe(5000);
+    expect(eligibleRoomCap("PCT_SI_2", 5000000)).toBe(5000);
   });
 
   it("disallows 8% consumables when the rider is absent", () => {

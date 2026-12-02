@@ -1,0 +1,2256 @@
+{
+ "source": "POST /api/v1/plans/india/room-rent-sim via apps/api/tests/test_review_maths.py",
+ "vectors": [
+  {
+   "request": {
+    "hospital_bill": 400000,
+    "sum_insured": 500000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 10000,
+    "copay_rate": 0,
+    "consumables_covered": false,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 0.5,
+    "s_assoc": 220000.0,
+    "s_exempt": 180000.0,
+    "admissible": 266800.0,
+    "proportionate_deduction_penalty_inr": 101200.0,
+    "consumables_deduction_inr": 32000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 266800.0,
+    "topup_payout": 0.0,
+    "oop": 133200.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹220,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹180,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹10,000/day exceeds the ₹5,000/day cap, so only 50% of associated charges are admissible (proportionate deduction ₹101,200).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹32,000."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 400000,
+    "sum_insured": 500000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 3500,
+    "copay_rate": 0,
+    "consumables_covered": false,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 220000.0,
+    "s_exempt": 180000.0,
+    "admissible": 368000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 32000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 368000.0,
+    "topup_payout": 0.0,
+    "oop": 32000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹220,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹180,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹5,000/day cap: no proportionate deduction.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹32,000."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 400000,
+    "sum_insured": 500000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 15000,
+    "copay_rate": 0,
+    "consumables_covered": false,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 0.333333,
+    "s_assoc": 220000.0,
+    "s_exempt": 180000.0,
+    "admissible": 233066.67,
+    "proportionate_deduction_penalty_inr": 134933.33,
+    "consumables_deduction_inr": 32000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 233066.67,
+    "topup_payout": 0.0,
+    "oop": 166933.33,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹220,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹180,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹15,000/day exceeds the ₹5,000/day cap, so only 33% of associated charges are admissible (proportionate deduction ₹134,933).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹32,000."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1500000,
+    "sum_insured": 500000,
+    "room_rent_rule": "NO_CAP",
+    "availed_room_rent_per_day": 10000,
+    "copay_rate": 0,
+    "consumables_covered": false,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 825000.0,
+    "s_exempt": 675000.0,
+    "admissible": 1380000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 120000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 500000.0,
+    "topup_payout": 0.0,
+    "oop": 1000000.0,
+    "sum_insured_overflow_inr": 880000.0,
+    "room_rent_cap_per_day": null,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹825,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹675,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "No room-rent cap: no proportionate deduction applies.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹120,000.",
+     "Claim exceeds the sum insured by ₹880,000 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1500000,
+    "sum_insured": 500000,
+    "room_rent_rule": "NO_CAP",
+    "availed_room_rent_per_day": 10000,
+    "copay_rate": 0,
+    "consumables_covered": false,
+    "topup_sum_insured": 2500000,
+    "topup_deductible": 500000,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 825000.0,
+    "s_exempt": 675000.0,
+    "admissible": 1380000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 120000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 500000.0,
+    "topup_payout": 880000.0,
+    "oop": 120000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": null,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹825,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹675,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "No room-rent cap: no proportionate deduction applies.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹120,000.",
+     "Super top-up pays ₹880,000 above its ₹500,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1000000,
+    "sum_insured": 500000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 10000,
+    "copay_rate": 0,
+    "consumables_covered": false,
+    "topup_sum_insured": 2000000,
+    "topup_deductible": 300000
+   },
+   "response": {
+    "rho": 0.5,
+    "s_assoc": 550000.0,
+    "s_exempt": 450000.0,
+    "admissible": 667000.0,
+    "proportionate_deduction_penalty_inr": 253000.0,
+    "consumables_deduction_inr": 80000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 500000.0,
+    "topup_payout": 167000.0,
+    "oop": 333000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹550,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹450,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹10,000/day exceeds the ₹5,000/day cap, so only 50% of associated charges are admissible (proportionate deduction ₹253,000).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹80,000.",
+     "Super top-up pays ₹167,000 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 400000,
+    "sum_insured": 500000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 6000
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 220000.0,
+    "s_exempt": 180000.0,
+    "admissible": 368000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 32000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 368000.0,
+    "topup_payout": 0.0,
+    "oop": 32000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 7500.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹220,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹180,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹7,500/day cap: no proportionate deduction.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹32,000."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2425000,
+    "sum_insured": 1500000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 20500,
+    "copay_rate": 0.1,
+    "consumables_covered": true,
+    "room_rent_cap_per_day": 11000,
+    "topup_sum_insured": 2500000,
+    "topup_deductible": 750000,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 0.536585,
+    "s_assoc": 1333750.0,
+    "s_exempt": 1091250.0,
+    "admissible": 1806920.73,
+    "proportionate_deduction_penalty_inr": 618079.27,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 180692.07,
+    "base_payout": 1500000.0,
+    "topup_payout": 306920.73,
+    "oop": 618079.27,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 11000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,333,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,091,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹20,500/day exceeds the ₹11,000/day cap, so only 54% of associated charges are admissible (proportionate deduction ₹618,079).",
+     "Super top-up pays ₹306,921 above its ₹750,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 575000,
+    "sum_insured": 5000000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 19000,
+    "copay_rate": 0.0,
+    "consumables_covered": false
+   },
+   "response": {
+    "rho": 0.394737,
+    "s_assoc": 316250.0,
+    "s_exempt": 258750.0,
+    "admissible": 352898.68,
+    "proportionate_deduction_penalty_inr": 176101.32,
+    "consumables_deduction_inr": 46000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 352898.68,
+    "topup_payout": 0.0,
+    "oop": 222101.32,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 7500.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹316,250 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹258,750 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹19,000/day exceeds the ₹7,500/day cap, so only 39% of associated charges are admissible (proportionate deduction ₹176,101).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹46,000."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1200000,
+    "sum_insured": 300000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 13000,
+    "copay_rate": 0.2,
+    "consumables_covered": true,
+    "topup_sum_insured": 2500000,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 0.384615,
+    "s_assoc": 660000.0,
+    "s_exempt": 540000.0,
+    "admissible": 793846.15,
+    "proportionate_deduction_penalty_inr": 406153.85,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 158769.23,
+    "base_payout": 300000.0,
+    "topup_payout": 493846.15,
+    "oop": 406153.85,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹660,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹540,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹13,000/day exceeds the ₹5,000/day cap, so only 38% of associated charges are admissible (proportionate deduction ₹406,154).",
+     "Super top-up pays ₹493,846 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 375000,
+    "sum_insured": 1500000,
+    "room_rent_rule": "NO_CAP",
+    "availed_room_rent_per_day": 9000,
+    "copay_rate": 0.0,
+    "consumables_covered": false,
+    "topup_sum_insured": 5000000,
+    "topup_deductible": 300000,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 206250.0,
+    "s_exempt": 168750.0,
+    "admissible": 345000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 30000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 345000.0,
+    "topup_payout": 0.0,
+    "oop": 30000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": null,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹206,250 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹168,750 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "No room-rent cap: no proportionate deduction applies.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹30,000.",
+     "Super top-up pays ₹0 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2800000,
+    "sum_insured": 1000000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 13500,
+    "copay_rate": 0.1,
+    "consumables_covered": false,
+    "topup_sum_insured": 2000000,
+    "topup_deductible": 300000
+   },
+   "response": {
+    "rho": 0.740741,
+    "s_assoc": 1540000.0,
+    "s_exempt": 1260000.0,
+    "admissible": 2208681.48,
+    "proportionate_deduction_penalty_inr": 367318.52,
+    "consumables_deduction_inr": 224000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 220868.15,
+    "base_payout": 1000000.0,
+    "topup_payout": 1208681.48,
+    "oop": 591318.52,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 10000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,540,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,260,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹13,500/day exceeds the ₹10,000/day cap, so only 74% of associated charges are admissible (proportionate deduction ₹367,319).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹224,000.",
+     "Super top-up pays ₹1,208,681 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 725000,
+    "sum_insured": 2500000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 8500,
+    "copay_rate": 0.0,
+    "consumables_covered": false,
+    "topup_sum_insured": 5000000,
+    "topup_deductible": 2500000,
+    "treatment_zone": "ZONE_3"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 398750.0,
+    "s_exempt": 326250.0,
+    "admissible": 667000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 58000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 667000.0,
+    "topup_payout": 0.0,
+    "oop": 58000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 25000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹398,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹326,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹25,000/day cap: no proportionate deduction.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹58,000.",
+     "Super top-up pays ₹0 above its ₹2,500,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2550000,
+    "sum_insured": 2500000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 10000,
+    "copay_rate": 0.25,
+    "consumables_covered": true,
+    "treatment_zone": "ZONE_3"
+   },
+   "response": {
+    "rho": 0.5,
+    "s_assoc": 1402500.0,
+    "s_exempt": 1147500.0,
+    "admissible": 1848750.0,
+    "proportionate_deduction_penalty_inr": 701250.0,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 462187.5,
+    "copay_nominal_inr": 462187.5,
+    "base_payout": 1386562.5,
+    "topup_payout": 0.0,
+    "oop": 1163437.5,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,402,500 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,147,500 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹10,000/day exceeds the ₹5,000/day cap, so only 50% of associated charges are admissible (proportionate deduction ₹701,250).",
+     "Co-pay of 25% on the admissible claim: you pay ₹462,188."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2225000,
+    "sum_insured": 750000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 17500,
+    "copay_rate": 0.25,
+    "consumables_covered": false,
+    "room_rent_cap_per_day": 14000,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 0.8,
+    "s_assoc": 1223750.0,
+    "s_exempt": 1001250.0,
+    "admissible": 1821830.0,
+    "proportionate_deduction_penalty_inr": 225170.0,
+    "consumables_deduction_inr": 178000.0,
+    "copay_inr": 455457.5,
+    "copay_nominal_inr": 455457.5,
+    "base_payout": 750000.0,
+    "topup_payout": 0.0,
+    "oop": 1475000.0,
+    "sum_insured_overflow_inr": 616372.5,
+    "room_rent_cap_per_day": 14000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,223,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,001,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹17,500/day exceeds the ₹14,000/day cap, so only 80% of associated charges are admissible (proportionate deduction ₹225,170).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹178,000.",
+     "Co-pay of 25% on the admissible claim: you pay ₹455,458.",
+     "Claim exceeds the sum insured by ₹616,372 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2525000,
+    "sum_insured": 1500000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 23500,
+    "copay_rate": 0.1,
+    "consumables_covered": false,
+    "room_rent_cap_per_day": 4500,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 0.191489,
+    "s_assoc": 1388750.0,
+    "s_exempt": 1136250.0,
+    "admissible": 1290006.38,
+    "proportionate_deduction_penalty_inr": 1032993.62,
+    "consumables_deduction_inr": 202000.0,
+    "copay_inr": 129000.64,
+    "copay_nominal_inr": 129000.64,
+    "base_payout": 1161005.74,
+    "topup_payout": 0.0,
+    "oop": 1363994.26,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 4500.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,388,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,136,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹23,500/day exceeds the ₹4,500/day cap, so only 19% of associated charges are admissible (proportionate deduction ₹1,032,994).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹202,000.",
+     "Co-pay of 10% on the admissible claim: you pay ₹129,001."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2150000,
+    "sum_insured": 300000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 16000,
+    "copay_rate": 0.0,
+    "consumables_covered": false,
+    "treatment_zone": "ZONE_3"
+   },
+   "response": {
+    "rho": 0.1875,
+    "s_assoc": 1182500.0,
+    "s_exempt": 967500.0,
+    "admissible": 1094081.25,
+    "proportionate_deduction_penalty_inr": 883918.75,
+    "consumables_deduction_inr": 172000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 300000.0,
+    "topup_payout": 0.0,
+    "oop": 1850000.0,
+    "sum_insured_overflow_inr": 794081.25,
+    "room_rent_cap_per_day": 3000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,182,500 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹967,500 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹16,000/day exceeds the ₹3,000/day cap, so only 19% of associated charges are admissible (proportionate deduction ₹883,919).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹172,000.",
+     "Claim exceeds the sum insured by ₹794,081 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2150000,
+    "sum_insured": 750000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 21500,
+    "copay_rate": 0.25,
+    "consumables_covered": false,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 0.232558,
+    "s_assoc": 1182500.0,
+    "s_exempt": 967500.0,
+    "admissible": 1143100.0,
+    "proportionate_deduction_penalty_inr": 834900.0,
+    "consumables_deduction_inr": 172000.0,
+    "copay_inr": 285775.0,
+    "copay_nominal_inr": 285775.0,
+    "base_payout": 750000.0,
+    "topup_payout": 0.0,
+    "oop": 1400000.0,
+    "sum_insured_overflow_inr": 107325.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,182,500 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹967,500 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹21,500/day exceeds the ₹5,000/day cap, so only 23% of associated charges are admissible (proportionate deduction ₹834,900).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹172,000.",
+     "Co-pay of 25% on the admissible claim: you pay ₹285,775.",
+     "Claim exceeds the sum insured by ₹107,325 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1225000,
+    "sum_insured": 750000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 1000,
+    "copay_rate": 0.25,
+    "consumables_covered": false,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 673750.0,
+    "s_exempt": 551250.0,
+    "admissible": 1127000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 98000.0,
+    "copay_inr": 281750.0,
+    "copay_nominal_inr": 281750.0,
+    "base_payout": 750000.0,
+    "topup_payout": 0.0,
+    "oop": 475000.0,
+    "sum_insured_overflow_inr": 95250.0,
+    "room_rent_cap_per_day": 7500.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹673,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹551,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹7,500/day cap: no proportionate deduction.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹98,000.",
+     "Co-pay of 25% on the admissible claim: you pay ₹281,750.",
+     "Claim exceeds the sum insured by ₹95,250 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2975000,
+    "sum_insured": 750000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 5500,
+    "copay_rate": 0.25,
+    "consumables_covered": true,
+    "topup_sum_insured": 5000000
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 1636250.0,
+    "s_exempt": 1338750.0,
+    "admissible": 2975000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 743750.0,
+    "base_payout": 750000.0,
+    "topup_payout": 2225000.0,
+    "oop": 0.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 7500.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,636,250 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,338,750 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹7,500/day cap: no proportionate deduction.",
+     "Super top-up pays ₹2,225,000 above its ₹750,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 425000,
+    "sum_insured": 1500000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 13500,
+    "copay_rate": 0.25,
+    "consumables_covered": false,
+    "topup_sum_insured": 2000000,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 0.37037,
+    "s_assoc": 233750.0,
+    "s_exempt": 191250.0,
+    "admissible": 255598.15,
+    "proportionate_deduction_penalty_inr": 135401.85,
+    "consumables_deduction_inr": 34000.0,
+    "copay_inr": 63899.54,
+    "copay_nominal_inr": 63899.54,
+    "base_payout": 191698.61,
+    "topup_payout": 0.0,
+    "oop": 233301.39,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹233,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹191,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹13,500/day exceeds the ₹5,000/day cap, so only 37% of associated charges are admissible (proportionate deduction ₹135,402).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹34,000.",
+     "Co-pay of 25% on the admissible claim: you pay ₹63,900.",
+     "Super top-up pays ₹0 above its ₹1,500,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 950000,
+    "sum_insured": 1000000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 19000,
+    "copay_rate": 0.0,
+    "consumables_covered": true
+   },
+   "response": {
+    "rho": 0.526316,
+    "s_assoc": 522500.0,
+    "s_exempt": 427500.0,
+    "admissible": 702500.0,
+    "proportionate_deduction_penalty_inr": 247500.0,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 702500.0,
+    "topup_payout": 0.0,
+    "oop": 247500.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 10000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹522,500 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹427,500 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹19,000/day exceeds the ₹10,000/day cap, so only 53% of associated charges are admissible (proportionate deduction ₹247,500)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1450000,
+    "sum_insured": 500000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 12000,
+    "copay_rate": 0.0,
+    "consumables_covered": false,
+    "treatment_zone": "ZONE_3"
+   },
+   "response": {
+    "rho": 0.416667,
+    "s_assoc": 797500.0,
+    "s_exempt": 652500.0,
+    "admissible": 906008.33,
+    "proportionate_deduction_penalty_inr": 427991.67,
+    "consumables_deduction_inr": 116000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 500000.0,
+    "topup_payout": 0.0,
+    "oop": 950000.0,
+    "sum_insured_overflow_inr": 406008.33,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹797,500 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹652,500 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹12,000/day exceeds the ₹5,000/day cap, so only 42% of associated charges are admissible (proportionate deduction ₹427,992).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹116,000.",
+     "Claim exceeds the sum insured by ₹406,008 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1800000,
+    "sum_insured": 5000000,
+    "room_rent_rule": "NO_CAP",
+    "availed_room_rent_per_day": 19000,
+    "copay_rate": 0.2,
+    "consumables_covered": false,
+    "topup_sum_insured": 2500000,
+    "topup_deductible": 300000,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 990000.0,
+    "s_exempt": 810000.0,
+    "admissible": 1656000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 144000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 331200.0,
+    "base_payout": 1324800.0,
+    "topup_payout": 331200.0,
+    "oop": 144000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": null,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹990,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹810,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "No room-rent cap: no proportionate deduction applies.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹144,000.",
+     "Super top-up pays ₹331,200 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 625000,
+    "sum_insured": 1000000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 2000,
+    "copay_rate": 0.25,
+    "consumables_covered": false,
+    "topup_sum_insured": 1000000,
+    "topup_deductible": 300000
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 343750.0,
+    "s_exempt": 281250.0,
+    "admissible": 575000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 50000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 143750.0,
+    "base_payout": 431250.0,
+    "topup_payout": 143750.0,
+    "oop": 50000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹343,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹281,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹5,000/day cap: no proportionate deduction.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹50,000.",
+     "Super top-up pays ₹143,750 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 425000,
+    "sum_insured": 750000,
+    "room_rent_rule": "NO_CAP",
+    "availed_room_rent_per_day": 11000,
+    "copay_rate": 0.25,
+    "consumables_covered": true,
+    "topup_sum_insured": 1000000,
+    "topup_deductible": 300000
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 233750.0,
+    "s_exempt": 191250.0,
+    "admissible": 425000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 106250.0,
+    "base_payout": 318750.0,
+    "topup_payout": 106250.0,
+    "oop": 0.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": null,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹233,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹191,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "No room-rent cap: no proportionate deduction applies.",
+     "Super top-up pays ₹106,250 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1525000,
+    "sum_insured": 300000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 18500,
+    "copay_rate": 0.25,
+    "consumables_covered": true,
+    "topup_sum_insured": 2500000,
+    "topup_deductible": 300000,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 0.27027,
+    "s_assoc": 838750.0,
+    "s_exempt": 686250.0,
+    "admissible": 912939.19,
+    "proportionate_deduction_penalty_inr": 612060.81,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 228234.8,
+    "base_payout": 300000.0,
+    "topup_payout": 612939.19,
+    "oop": 612060.81,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹838,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹686,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹18,500/day exceeds the ₹5,000/day cap, so only 27% of associated charges are admissible (proportionate deduction ₹612,061).",
+     "Super top-up pays ₹612,939 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2500000,
+    "sum_insured": 300000,
+    "room_rent_rule": "NO_CAP",
+    "availed_room_rent_per_day": 1000,
+    "copay_rate": 0.2,
+    "consumables_covered": false,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 1375000.0,
+    "s_exempt": 1125000.0,
+    "admissible": 2300000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 200000.0,
+    "copay_inr": 460000.0,
+    "copay_nominal_inr": 460000.0,
+    "base_payout": 300000.0,
+    "topup_payout": 0.0,
+    "oop": 2200000.0,
+    "sum_insured_overflow_inr": 1540000.0,
+    "room_rent_cap_per_day": null,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,375,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,125,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "No room-rent cap: no proportionate deduction applies.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹200,000.",
+     "Co-pay of 20% on the admissible claim: you pay ₹460,000.",
+     "Claim exceeds the sum insured by ₹1,540,000 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1700000,
+    "sum_insured": 2500000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 13000,
+    "copay_rate": 0.2,
+    "consumables_covered": true,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 0.384615,
+    "s_assoc": 935000.0,
+    "s_exempt": 765000.0,
+    "admissible": 1124615.38,
+    "proportionate_deduction_penalty_inr": 575384.62,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 224923.08,
+    "copay_nominal_inr": 224923.08,
+    "base_payout": 899692.31,
+    "topup_payout": 0.0,
+    "oop": 800307.69,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹935,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹765,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹13,000/day exceeds the ₹5,000/day cap, so only 38% of associated charges are admissible (proportionate deduction ₹575,385).",
+     "Co-pay of 20% on the admissible claim: you pay ₹224,923."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2975000,
+    "sum_insured": 300000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 19000,
+    "copay_rate": 0.25,
+    "consumables_covered": true,
+    "topup_sum_insured": 5000000,
+    "topup_deductible": 300000,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 0.394737,
+    "s_assoc": 1636250.0,
+    "s_exempt": 1338750.0,
+    "admissible": 1984638.16,
+    "proportionate_deduction_penalty_inr": 990361.84,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 496159.54,
+    "base_payout": 300000.0,
+    "topup_payout": 1684638.16,
+    "oop": 990361.84,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 7500.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,636,250 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,338,750 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹19,000/day exceeds the ₹7,500/day cap, so only 39% of associated charges are admissible (proportionate deduction ₹990,362).",
+     "Super top-up pays ₹1,684,638 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2600000,
+    "sum_insured": 500000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 5000,
+    "copay_rate": 0.1,
+    "consumables_covered": true,
+    "room_rent_cap_per_day": 14000,
+    "topup_sum_insured": 2500000,
+    "topup_deductible": 300000,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 1430000.0,
+    "s_exempt": 1170000.0,
+    "admissible": 2600000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 260000.0,
+    "base_payout": 500000.0,
+    "topup_payout": 2100000.0,
+    "oop": 0.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 14000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,430,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,170,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹14,000/day cap: no proportionate deduction.",
+     "Super top-up pays ₹2,100,000 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 350000,
+    "sum_insured": 1000000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 11000,
+    "copay_rate": 0.1,
+    "consumables_covered": false,
+    "room_rent_cap_per_day": 4500,
+    "topup_sum_insured": 2500000,
+    "topup_deductible": 1000000,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 0.409091,
+    "s_assoc": 192500.0,
+    "s_exempt": 157500.0,
+    "admissible": 217350.0,
+    "proportionate_deduction_penalty_inr": 104650.0,
+    "consumables_deduction_inr": 28000.0,
+    "copay_inr": 21735.0,
+    "copay_nominal_inr": 21735.0,
+    "base_payout": 195615.0,
+    "topup_payout": 0.0,
+    "oop": 154385.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 4500.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹192,500 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹157,500 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹11,000/day exceeds the ₹4,500/day cap, so only 41% of associated charges are admissible (proportionate deduction ₹104,650).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹28,000.",
+     "Co-pay of 10% on the admissible claim: you pay ₹21,735.",
+     "Super top-up pays ₹0 above its ₹1,000,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2825000,
+    "sum_insured": 1000000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 9500,
+    "copay_rate": 0.2,
+    "consumables_covered": true,
+    "room_rent_cap_per_day": 4000,
+    "topup_sum_insured": 2500000,
+    "topup_deductible": 500000
+   },
+   "response": {
+    "rho": 0.421053,
+    "s_assoc": 1553750.0,
+    "s_exempt": 1271250.0,
+    "admissible": 1925460.53,
+    "proportionate_deduction_penalty_inr": 899539.47,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 385092.11,
+    "base_payout": 1000000.0,
+    "topup_payout": 925460.53,
+    "oop": 899539.47,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 4000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,553,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,271,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹9,500/day exceeds the ₹4,000/day cap, so only 42% of associated charges are admissible (proportionate deduction ₹899,539).",
+     "Super top-up pays ₹925,461 above its ₹500,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2675000,
+    "sum_insured": 1000000,
+    "room_rent_rule": "NO_CAP",
+    "availed_room_rent_per_day": 6500,
+    "copay_rate": 0.1,
+    "consumables_covered": false,
+    "room_rent_cap_per_day": 12500,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 1471250.0,
+    "s_exempt": 1203750.0,
+    "admissible": 2461000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 214000.0,
+    "copay_inr": 246100.0,
+    "copay_nominal_inr": 246100.0,
+    "base_payout": 1000000.0,
+    "topup_payout": 0.0,
+    "oop": 1675000.0,
+    "sum_insured_overflow_inr": 1214900.0,
+    "room_rent_cap_per_day": null,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,471,250 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,203,750 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "No room-rent cap: no proportionate deduction applies.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹214,000.",
+     "Co-pay of 10% on the admissible claim: you pay ₹246,100.",
+     "Claim exceeds the sum insured by ₹1,214,900 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 625000,
+    "sum_insured": 2500000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 22000,
+    "copay_rate": 0.2,
+    "consumables_covered": false,
+    "room_rent_cap_per_day": 6000,
+    "treatment_zone": "ZONE_3"
+   },
+   "response": {
+    "rho": 0.272727,
+    "s_assoc": 343750.0,
+    "s_exempt": 281250.0,
+    "admissible": 345000.0,
+    "proportionate_deduction_penalty_inr": 230000.0,
+    "consumables_deduction_inr": 50000.0,
+    "copay_inr": 69000.0,
+    "copay_nominal_inr": 69000.0,
+    "base_payout": 276000.0,
+    "topup_payout": 0.0,
+    "oop": 349000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 6000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹343,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹281,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹22,000/day exceeds the ₹6,000/day cap, so only 27% of associated charges are admissible (proportionate deduction ₹230,000).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹50,000.",
+     "Co-pay of 20% on the admissible claim: you pay ₹69,000."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1175000,
+    "sum_insured": 750000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 24000,
+    "copay_rate": 0.0,
+    "consumables_covered": false,
+    "topup_sum_insured": 2000000,
+    "topup_deductible": 300000,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 0.3125,
+    "s_assoc": 646250.0,
+    "s_exempt": 528750.0,
+    "admissible": 672246.88,
+    "proportionate_deduction_penalty_inr": 408753.12,
+    "consumables_deduction_inr": 94000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 672246.88,
+    "topup_payout": 0.0,
+    "oop": 502753.12,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 7500.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹646,250 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹528,750 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹24,000/day exceeds the ₹7,500/day cap, so only 31% of associated charges are admissible (proportionate deduction ₹408,753).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹94,000.",
+     "Super top-up pays ₹0 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 700000,
+    "sum_insured": 5000000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 2500,
+    "copay_rate": 0.1,
+    "consumables_covered": false,
+    "room_rent_cap_per_day": 11500,
+    "topup_sum_insured": 5000000,
+    "topup_deductible": 300000,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 385000.0,
+    "s_exempt": 315000.0,
+    "admissible": 644000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 56000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 64400.0,
+    "base_payout": 579600.0,
+    "topup_payout": 64400.0,
+    "oop": 56000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 11500.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹385,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹315,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹11,500/day cap: no proportionate deduction.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹56,000.",
+     "Super top-up pays ₹64,400 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2725000,
+    "sum_insured": 5000000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 18500,
+    "copay_rate": 0.1,
+    "consumables_covered": false,
+    "room_rent_cap_per_day": 3000
+   },
+   "response": {
+    "rho": 0.162162,
+    "s_assoc": 1498750.0,
+    "s_exempt": 1226250.0,
+    "admissible": 1351747.3,
+    "proportionate_deduction_penalty_inr": 1155252.7,
+    "consumables_deduction_inr": 218000.0,
+    "copay_inr": 135174.73,
+    "copay_nominal_inr": 135174.73,
+    "base_payout": 1216572.57,
+    "topup_payout": 0.0,
+    "oop": 1508427.43,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 3000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,498,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,226,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹18,500/day exceeds the ₹3,000/day cap, so only 16% of associated charges are admissible (proportionate deduction ₹1,155,253).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹218,000.",
+     "Co-pay of 10% on the admissible claim: you pay ₹135,175."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 300000,
+    "sum_insured": 300000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 13500,
+    "copay_rate": 0.1,
+    "consumables_covered": true,
+    "treatment_zone": "ZONE_3"
+   },
+   "response": {
+    "rho": 0.37037,
+    "s_assoc": 165000.0,
+    "s_exempt": 135000.0,
+    "admissible": 196111.11,
+    "proportionate_deduction_penalty_inr": 103888.89,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 19611.11,
+    "copay_nominal_inr": 19611.11,
+    "base_payout": 176500.0,
+    "topup_payout": 0.0,
+    "oop": 123500.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹165,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹135,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹13,500/day exceeds the ₹5,000/day cap, so only 37% of associated charges are admissible (proportionate deduction ₹103,889).",
+     "Co-pay of 10% on the admissible claim: you pay ₹19,611."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2000000,
+    "sum_insured": 1000000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 23000,
+    "copay_rate": 0.1,
+    "consumables_covered": false,
+    "topup_sum_insured": 2500000,
+    "topup_deductible": 1000000,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 0.434783,
+    "s_assoc": 1100000.0,
+    "s_exempt": 900000.0,
+    "admissible": 1268000.0,
+    "proportionate_deduction_penalty_inr": 572000.0,
+    "consumables_deduction_inr": 160000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 126800.0,
+    "base_payout": 1000000.0,
+    "topup_payout": 268000.0,
+    "oop": 732000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 10000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,100,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹900,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹23,000/day exceeds the ₹10,000/day cap, so only 43% of associated charges are admissible (proportionate deduction ₹572,000).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹160,000.",
+     "Super top-up pays ₹268,000 above its ₹1,000,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2925000,
+    "sum_insured": 1500000,
+    "room_rent_rule": "NO_CAP",
+    "availed_room_rent_per_day": 4500,
+    "copay_rate": 0.1,
+    "consumables_covered": false,
+    "room_rent_cap_per_day": 13500,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 1608750.0,
+    "s_exempt": 1316250.0,
+    "admissible": 2691000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 234000.0,
+    "copay_inr": 269100.0,
+    "copay_nominal_inr": 269100.0,
+    "base_payout": 1500000.0,
+    "topup_payout": 0.0,
+    "oop": 1425000.0,
+    "sum_insured_overflow_inr": 921900.0,
+    "room_rent_cap_per_day": null,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,608,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,316,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "No room-rent cap: no proportionate deduction applies.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹234,000.",
+     "Co-pay of 10% on the admissible claim: you pay ₹269,100.",
+     "Claim exceeds the sum insured by ₹921,900 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1675000,
+    "sum_insured": 5000000,
+    "room_rent_rule": "NO_CAP",
+    "availed_room_rent_per_day": 15500,
+    "copay_rate": 0.1,
+    "consumables_covered": false,
+    "topup_sum_insured": 2500000,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 921250.0,
+    "s_exempt": 753750.0,
+    "admissible": 1541000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 134000.0,
+    "copay_inr": 154100.0,
+    "copay_nominal_inr": 154100.0,
+    "base_payout": 1386900.0,
+    "topup_payout": 0.0,
+    "oop": 288100.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": null,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹921,250 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹753,750 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "No room-rent cap: no proportionate deduction applies.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹134,000.",
+     "Co-pay of 10% on the admissible claim: you pay ₹154,100.",
+     "Super top-up pays ₹0 above its ₹5,000,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 700000,
+    "sum_insured": 5000000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 6000,
+    "copay_rate": 0.25,
+    "consumables_covered": false,
+    "treatment_zone": "ZONE_3"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 385000.0,
+    "s_exempt": 315000.0,
+    "admissible": 644000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 56000.0,
+    "copay_inr": 161000.0,
+    "copay_nominal_inr": 161000.0,
+    "base_payout": 483000.0,
+    "topup_payout": 0.0,
+    "oop": 217000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 50000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹385,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹315,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹50,000/day cap: no proportionate deduction.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹56,000.",
+     "Co-pay of 25% on the admissible claim: you pay ₹161,000."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1125000,
+    "sum_insured": 1000000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 2500,
+    "copay_rate": 0.1,
+    "consumables_covered": false,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 618750.0,
+    "s_exempt": 506250.0,
+    "admissible": 1035000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 90000.0,
+    "copay_inr": 103500.0,
+    "copay_nominal_inr": 103500.0,
+    "base_payout": 931500.0,
+    "topup_payout": 0.0,
+    "oop": 193500.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 10000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹618,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹506,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹10,000/day cap: no proportionate deduction.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹90,000.",
+     "Co-pay of 10% on the admissible claim: you pay ₹103,500."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1350000,
+    "sum_insured": 5000000,
+    "room_rent_rule": "NO_CAP",
+    "availed_room_rent_per_day": 1500,
+    "copay_rate": 0.2,
+    "consumables_covered": true,
+    "topup_sum_insured": 5000000,
+    "topup_deductible": 2500000,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 742500.0,
+    "s_exempt": 607500.0,
+    "admissible": 1350000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 270000.0,
+    "copay_nominal_inr": 270000.0,
+    "base_payout": 1080000.0,
+    "topup_payout": 0.0,
+    "oop": 270000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": null,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹742,500 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹607,500 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "No room-rent cap: no proportionate deduction applies.",
+     "Co-pay of 20% on the admissible claim: you pay ₹270,000.",
+     "Super top-up pays ₹0 above its ₹2,500,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1600000,
+    "sum_insured": 500000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 19000,
+    "copay_rate": 0.25,
+    "consumables_covered": true,
+    "topup_sum_insured": 2500000,
+    "topup_deductible": 500000
+   },
+   "response": {
+    "rho": 0.263158,
+    "s_assoc": 880000.0,
+    "s_exempt": 720000.0,
+    "admissible": 951578.95,
+    "proportionate_deduction_penalty_inr": 648421.05,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 237894.74,
+    "base_payout": 500000.0,
+    "topup_payout": 451578.95,
+    "oop": 648421.05,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹880,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹720,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹19,000/day exceeds the ₹5,000/day cap, so only 26% of associated charges are admissible (proportionate deduction ₹648,421).",
+     "Super top-up pays ₹451,579 above its ₹500,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2475000,
+    "sum_insured": 750000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 1000,
+    "copay_rate": 0.2,
+    "consumables_covered": true,
+    "treatment_zone": "ZONE_3"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 1361250.0,
+    "s_exempt": 1113750.0,
+    "admissible": 2475000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 495000.0,
+    "copay_nominal_inr": 495000.0,
+    "base_payout": 750000.0,
+    "topup_payout": 0.0,
+    "oop": 1725000.0,
+    "sum_insured_overflow_inr": 1230000.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,361,250 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,113,750 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹5,000/day cap: no proportionate deduction.",
+     "Co-pay of 20% on the admissible claim: you pay ₹495,000.",
+     "Claim exceeds the sum insured by ₹1,230,000 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2925000,
+    "sum_insured": 2500000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 9500,
+    "copay_rate": 0.1,
+    "consumables_covered": false
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 1608750.0,
+    "s_exempt": 1316250.0,
+    "admissible": 2691000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 234000.0,
+    "copay_inr": 269100.0,
+    "copay_nominal_inr": 269100.0,
+    "base_payout": 2421900.0,
+    "topup_payout": 0.0,
+    "oop": 503100.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 25000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,608,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,316,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹25,000/day cap: no proportionate deduction.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹234,000.",
+     "Co-pay of 10% on the admissible claim: you pay ₹269,100."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1425000,
+    "sum_insured": 1000000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 19000,
+    "copay_rate": 0.0,
+    "consumables_covered": false,
+    "topup_sum_insured": 1000000,
+    "topup_deductible": 500000,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 0.394737,
+    "s_assoc": 783750.0,
+    "s_exempt": 641250.0,
+    "admissible": 874575.0,
+    "proportionate_deduction_penalty_inr": 436425.0,
+    "consumables_deduction_inr": 114000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 874575.0,
+    "topup_payout": 0.0,
+    "oop": 550425.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 7500.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹783,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹641,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹19,000/day exceeds the ₹7,500/day cap, so only 39% of associated charges are admissible (proportionate deduction ₹436,425).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹114,000.",
+     "Super top-up pays ₹0 above its ₹500,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1275000,
+    "sum_insured": 1000000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 8000,
+    "copay_rate": 0.2,
+    "consumables_covered": true,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 701250.0,
+    "s_exempt": 573750.0,
+    "admissible": 1275000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 255000.0,
+    "copay_nominal_inr": 255000.0,
+    "base_payout": 1000000.0,
+    "topup_payout": 0.0,
+    "oop": 275000.0,
+    "sum_insured_overflow_inr": 20000.0,
+    "room_rent_cap_per_day": 10000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹701,250 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹573,750 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹10,000/day cap: no proportionate deduction.",
+     "Co-pay of 20% on the admissible claim: you pay ₹255,000.",
+     "Claim exceeds the sum insured by ₹20,000 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 500000,
+    "sum_insured": 500000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 18000,
+    "copay_rate": 0.25,
+    "consumables_covered": false,
+    "topup_sum_insured": 2500000,
+    "topup_deductible": 250000,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 0.277778,
+    "s_assoc": 275000.0,
+    "s_exempt": 225000.0,
+    "admissible": 277277.78,
+    "proportionate_deduction_penalty_inr": 182722.22,
+    "consumables_deduction_inr": 40000.0,
+    "copay_inr": 42041.67,
+    "copay_nominal_inr": 69319.44,
+    "base_payout": 207958.33,
+    "topup_payout": 27277.78,
+    "oop": 264763.89,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹275,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹225,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹18,000/day exceeds the ₹5,000/day cap, so only 28% of associated charges are admissible (proportionate deduction ₹182,722).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹40,000.",
+     "Co-pay of 25% on the admissible claim: you pay ₹42,042.",
+     "Super top-up pays ₹27,278 above its ₹250,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2550000,
+    "sum_insured": 1500000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 1000,
+    "copay_rate": 0.2,
+    "consumables_covered": false,
+    "room_rent_cap_per_day": 19000,
+    "treatment_zone": "ZONE_1"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 1402500.0,
+    "s_exempt": 1147500.0,
+    "admissible": 2346000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 204000.0,
+    "copay_inr": 469200.0,
+    "copay_nominal_inr": 469200.0,
+    "base_payout": 1500000.0,
+    "topup_payout": 0.0,
+    "oop": 1050000.0,
+    "sum_insured_overflow_inr": 376800.0,
+    "room_rent_cap_per_day": 19000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,402,500 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,147,500 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹19,000/day cap: no proportionate deduction.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹204,000.",
+     "Co-pay of 20% on the admissible claim: you pay ₹469,200.",
+     "Claim exceeds the sum insured by ₹376,800 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 775000,
+    "sum_insured": 2500000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 2500,
+    "copay_rate": 0.0,
+    "consumables_covered": false,
+    "room_rent_cap_per_day": 7000,
+    "topup_sum_insured": 2000000,
+    "topup_deductible": 2500000
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 426250.0,
+    "s_exempt": 348750.0,
+    "admissible": 713000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 62000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 713000.0,
+    "topup_payout": 0.0,
+    "oop": 62000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 7000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹426,250 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹348,750 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹7,000/day cap: no proportionate deduction.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹62,000.",
+     "Super top-up pays ₹0 above its ₹2,500,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2900000,
+    "sum_insured": 2500000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 23000,
+    "copay_rate": 0.1,
+    "consumables_covered": true,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 0.217391,
+    "s_assoc": 1595000.0,
+    "s_exempt": 1305000.0,
+    "admissible": 1651739.13,
+    "proportionate_deduction_penalty_inr": 1248260.87,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 165173.91,
+    "copay_nominal_inr": 165173.91,
+    "base_payout": 1486565.22,
+    "topup_payout": 0.0,
+    "oop": 1413434.78,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,595,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,305,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹23,000/day exceeds the ₹5,000/day cap, so only 22% of associated charges are admissible (proportionate deduction ₹1,248,261).",
+     "Co-pay of 10% on the admissible claim: you pay ₹165,174."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2200000,
+    "sum_insured": 300000,
+    "room_rent_rule": "NO_CAP",
+    "availed_room_rent_per_day": 19000,
+    "copay_rate": 0.1,
+    "consumables_covered": false,
+    "room_rent_cap_per_day": 18000
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 1210000.0,
+    "s_exempt": 990000.0,
+    "admissible": 2024000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 176000.0,
+    "copay_inr": 202400.0,
+    "copay_nominal_inr": 202400.0,
+    "base_payout": 300000.0,
+    "topup_payout": 0.0,
+    "oop": 1900000.0,
+    "sum_insured_overflow_inr": 1521600.0,
+    "room_rent_cap_per_day": null,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,210,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹990,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "No room-rent cap: no proportionate deduction applies.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹176,000.",
+     "Co-pay of 10% on the admissible claim: you pay ₹202,400.",
+     "Claim exceeds the sum insured by ₹1,521,600 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 400000,
+    "sum_insured": 300000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 6000,
+    "copay_rate": 0.1,
+    "consumables_covered": false,
+    "topup_sum_insured": 2500000,
+    "topup_deductible": 300000,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 0.833333,
+    "s_assoc": 220000.0,
+    "s_exempt": 180000.0,
+    "admissible": 334266.67,
+    "proportionate_deduction_penalty_inr": 33733.33,
+    "consumables_deduction_inr": 32000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 33426.67,
+    "base_payout": 300000.0,
+    "topup_payout": 34266.67,
+    "oop": 65733.33,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹220,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹180,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹6,000/day exceeds the ₹5,000/day cap, so only 83% of associated charges are admissible (proportionate deduction ₹33,733).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹32,000.",
+     "Super top-up pays ₹34,267 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2350000,
+    "sum_insured": 1000000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 14500,
+    "copay_rate": 0.25,
+    "consumables_covered": true
+   },
+   "response": {
+    "rho": 0.517241,
+    "s_assoc": 1292500.0,
+    "s_exempt": 1057500.0,
+    "admissible": 1726034.48,
+    "proportionate_deduction_penalty_inr": 623965.52,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 431508.62,
+    "copay_nominal_inr": 431508.62,
+    "base_payout": 1000000.0,
+    "topup_payout": 0.0,
+    "oop": 1350000.0,
+    "sum_insured_overflow_inr": 294525.86,
+    "room_rent_cap_per_day": 7500.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,292,500 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,057,500 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹14,500/day exceeds the ₹7,500/day cap, so only 52% of associated charges are admissible (proportionate deduction ₹623,966).",
+     "Co-pay of 25% on the admissible claim: you pay ₹431,509.",
+     "Claim exceeds the sum insured by ₹294,526 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2475000,
+    "sum_insured": 1000000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 14500,
+    "copay_rate": 0.0,
+    "consumables_covered": true,
+    "topup_sum_insured": 2000000
+   },
+   "response": {
+    "rho": 0.689655,
+    "s_assoc": 1361250.0,
+    "s_exempt": 1113750.0,
+    "admissible": 2052543.1,
+    "proportionate_deduction_penalty_inr": 422456.9,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 1000000.0,
+    "topup_payout": 1052543.1,
+    "oop": 422456.9,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 10000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,361,250 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,113,750 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹14,500/day exceeds the ₹10,000/day cap, so only 69% of associated charges are admissible (proportionate deduction ₹422,457).",
+     "Super top-up pays ₹1,052,543 above its ₹1,000,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1800000,
+    "sum_insured": 500000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 20000,
+    "copay_rate": 0.25,
+    "consumables_covered": true,
+    "topup_sum_insured": 2000000,
+    "topup_deductible": 250000
+   },
+   "response": {
+    "rho": 0.25,
+    "s_assoc": 990000.0,
+    "s_exempt": 810000.0,
+    "admissible": 1057500.0,
+    "proportionate_deduction_penalty_inr": 742500.0,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 264375.0,
+    "base_payout": 500000.0,
+    "topup_payout": 557500.0,
+    "oop": 742500.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹990,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹810,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹20,000/day exceeds the ₹5,000/day cap, so only 25% of associated charges are admissible (proportionate deduction ₹742,500).",
+     "Super top-up pays ₹557,500 above its ₹250,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2525000,
+    "sum_insured": 1500000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 6500,
+    "copay_rate": 0.0,
+    "consumables_covered": false,
+    "room_rent_cap_per_day": 4000
+   },
+   "response": {
+    "rho": 0.615385,
+    "s_assoc": 1388750.0,
+    "s_exempt": 1136250.0,
+    "admissible": 1831596.15,
+    "proportionate_deduction_penalty_inr": 491403.85,
+    "consumables_deduction_inr": 202000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 1500000.0,
+    "topup_payout": 0.0,
+    "oop": 1025000.0,
+    "sum_insured_overflow_inr": 331596.15,
+    "room_rent_cap_per_day": 4000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,388,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,136,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹6,500/day exceeds the ₹4,000/day cap, so only 62% of associated charges are admissible (proportionate deduction ₹491,404).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹202,000.",
+     "Claim exceeds the sum insured by ₹331,596 (you pay this)."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2525000,
+    "sum_insured": 1500000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 11000,
+    "copay_rate": 0.25,
+    "consumables_covered": true,
+    "topup_sum_insured": 5000000,
+    "topup_deductible": 750000,
+    "treatment_zone": "ZONE_3"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 1388750.0,
+    "s_exempt": 1136250.0,
+    "admissible": 2525000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 631250.0,
+    "base_payout": 1500000.0,
+    "topup_payout": 1025000.0,
+    "oop": 0.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 15000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,388,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,136,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room within the ₹15,000/day cap: no proportionate deduction.",
+     "Super top-up pays ₹1,025,000 above its ₹750,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 2875000,
+    "sum_insured": 500000,
+    "room_rent_rule": "NO_CAP",
+    "availed_room_rent_per_day": 14500,
+    "copay_rate": 0.25,
+    "consumables_covered": false,
+    "topup_sum_insured": 2500000,
+    "topup_deductible": 500000,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 1.0,
+    "s_assoc": 1581250.0,
+    "s_exempt": 1293750.0,
+    "admissible": 2645000.0,
+    "proportionate_deduction_penalty_inr": 0.0,
+    "consumables_deduction_inr": 230000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 661250.0,
+    "base_payout": 500000.0,
+    "topup_payout": 2145000.0,
+    "oop": 230000.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": null,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹1,581,250 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹1,293,750 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "No room-rent cap: no proportionate deduction applies.",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹230,000.",
+     "Super top-up pays ₹2,145,000 above its ₹500,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 850000,
+    "sum_insured": 1000000,
+    "room_rent_rule": "PCT_SI_1",
+    "availed_room_rent_per_day": 19000,
+    "copay_rate": 0.1,
+    "consumables_covered": true,
+    "room_rent_cap_per_day": 8000
+   },
+   "response": {
+    "rho": 0.421053,
+    "s_assoc": 467500.0,
+    "s_exempt": 382500.0,
+    "admissible": 579342.11,
+    "proportionate_deduction_penalty_inr": 270657.89,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 57934.21,
+    "copay_nominal_inr": 57934.21,
+    "base_payout": 521407.89,
+    "topup_payout": 0.0,
+    "oop": 328592.11,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 8000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹467,500 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹382,500 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹19,000/day exceeds the ₹8,000/day cap, so only 42% of associated charges are admissible (proportionate deduction ₹270,658).",
+     "Co-pay of 10% on the admissible claim: you pay ₹57,934."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 525000,
+    "sum_insured": 5000000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 21500,
+    "copay_rate": 0.0,
+    "consumables_covered": false,
+    "treatment_zone": "ZONE_3"
+   },
+   "response": {
+    "rho": 0.232558,
+    "s_assoc": 288750.0,
+    "s_exempt": 236250.0,
+    "admissible": 279129.07,
+    "proportionate_deduction_penalty_inr": 203870.93,
+    "consumables_deduction_inr": 42000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 279129.07,
+    "topup_payout": 0.0,
+    "oop": 245870.93,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹288,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹236,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹21,500/day exceeds the ₹5,000/day cap, so only 23% of associated charges are admissible (proportionate deduction ₹203,871).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹42,000."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1725000,
+    "sum_insured": 2500000,
+    "room_rent_rule": "PCT_SI_2",
+    "availed_room_rent_per_day": 25000,
+    "copay_rate": 0.0,
+    "consumables_covered": false,
+    "treatment_zone": "ZONE_3"
+   },
+   "response": {
+    "rho": 0.2,
+    "s_assoc": 948750.0,
+    "s_exempt": 776250.0,
+    "admissible": 888720.0,
+    "proportionate_deduction_penalty_inr": 698280.0,
+    "consumables_deduction_inr": 138000.0,
+    "copay_inr": 0.0,
+    "copay_nominal_inr": 0.0,
+    "base_payout": 888720.0,
+    "topup_payout": 0.0,
+    "oop": 836280.0,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹948,750 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹776,250 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹25,000/day exceeds the ₹5,000/day cap, so only 20% of associated charges are admissible (proportionate deduction ₹698,280).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹138,000."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 600000,
+    "sum_insured": 300000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 24000,
+    "copay_rate": 0.25,
+    "consumables_covered": false,
+    "topup_sum_insured": 2500000,
+    "topup_deductible": 300000,
+    "treatment_zone": "ZONE_2"
+   },
+   "response": {
+    "rho": 0.208333,
+    "s_assoc": 330000.0,
+    "s_exempt": 270000.0,
+    "admissible": 311650.0,
+    "proportionate_deduction_penalty_inr": 240350.0,
+    "consumables_deduction_inr": 48000.0,
+    "copay_inr": 66262.5,
+    "copay_nominal_inr": 77912.5,
+    "base_payout": 233737.5,
+    "topup_payout": 11650.0,
+    "oop": 354612.5,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 5000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹330,000 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹270,000 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹24,000/day exceeds the ₹5,000/day cap, so only 21% of associated charges are admissible (proportionate deduction ₹240,350).",
+     "Consumables (gloves, PPE, syringes) are not covered: about 8% of the bill, ₹48,000.",
+     "Co-pay of 25% on the admissible claim: you pay ₹66,262.",
+     "Super top-up pays ₹11,650 above its ₹300,000 deductible."
+    ]
+   }
+  },
+  {
+   "request": {
+    "hospital_bill": 1450000,
+    "sum_insured": 5000000,
+    "room_rent_rule": "SINGLE_PRIVATE_AC",
+    "availed_room_rent_per_day": 24000,
+    "copay_rate": 0.25,
+    "consumables_covered": true,
+    "room_rent_cap_per_day": 2000
+   },
+   "response": {
+    "rho": 0.083333,
+    "s_assoc": 797500.0,
+    "s_exempt": 652500.0,
+    "admissible": 718958.33,
+    "proportionate_deduction_penalty_inr": 731041.67,
+    "consumables_deduction_inr": 0.0,
+    "copay_inr": 179739.58,
+    "copay_nominal_inr": 179739.58,
+    "base_payout": 539218.75,
+    "topup_payout": 0.0,
+    "oop": 910781.25,
+    "sum_insured_overflow_inr": 0.0,
+    "room_rent_cap_per_day": 2000.0,
+    "explanation": [
+     "Bill split: associated charges (room, nursing, surgeon, OT) ₹797,500 (55%) and IRDAI-exempt charges (ICU, medicines, implants, diagnostics) ₹652,500 (45%).",
+     "ICU, medicines, implants and diagnostics are exempt from proportionate deduction under IRDAI rules.",
+     "Room availed ₹24,000/day exceeds the ₹2,000/day cap, so only 8% of associated charges are admissible (proportionate deduction ₹731,042).",
+     "Co-pay of 25% on the admissible claim: you pay ₹179,740."
+    ]
+   }
+  }
+ ]
+}

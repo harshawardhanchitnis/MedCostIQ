@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { formatCurrency, formatINRCompact, formatNumber, formatPercent, parseMoney } from "./format";
+import shared from "./__fixtures__/money_format_vectors.json";
+import { formatCurrency, formatINRCompact, formatNumber, formatPercent, parseMoney, roundHalfUp } from "./format";
+
+describe("server parity (core/money.py vectors written by apps/api/tests/test_review_maths.py)", () => {
+  it("covers 200 values", () => {
+    expect(shared.vectors).toHaveLength(200);
+  });
+  it.each(shared.vectors.map((v) => [v.value, v] as const))("%d formats exactly like the server", (value, v) => {
+    expect(formatCurrency(value, "US")).toBe(v.US);
+    expect(formatCurrency(value, "IN")).toBe(v.IN);
+    expect(formatCurrency(value, "US", { decimals: 2 })).toBe(v.US_2dp);
+    expect(formatCurrency(value, "IN", { decimals: 2 })).toBe(v.IN_2dp);
+    if ("IN_compact" in v) expect(formatINRCompact(value)).toBe(v.IN_compact);
+  });
+  it("rounds half up on the decimal form and picks the unit after rounding", () => {
+    expect(roundHalfUp(1.005, 2)).toBe(1.01);
+    expect(roundHalfUp(-2.5, 0)).toBe(-3);
+    expect(formatINRCompact(9999999.6)).toBe("₹1 Cr");
+    expect(formatINRCompact(99999.6)).toBe("₹1 L");
+    expect(formatCurrency(999960, "US", { compact: true })).toBe("$1M");
+  });
+});
 
 describe("formatCurrency", () => {
   it("formats USD with en-US grouping and no FX conversion", () => {

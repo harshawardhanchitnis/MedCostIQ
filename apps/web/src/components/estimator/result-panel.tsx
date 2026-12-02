@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ProvenanceBadge, RiskTierBadge } from "@/components/common";
-import { Sheet } from "@/components/ui/primitives";
+import { Note, Sheet } from "@/components/ui/primitives";
 import type { ModeSpec, PredictionResult } from "@/lib/api/types";
 import { formatCurrency, formatPercent } from "@/lib/format";
 import { RangeGauge } from "./range-gauge";
@@ -42,18 +42,37 @@ export function ResultPanel({ result, spec, actions }: { result: PredictionResul
           ) : null}
         </div>
         <p className="mt-2 text-sm text-muted">
-          Average yearly cost, higher than for {formatPercent(result.risk_percentile, 0)} of people in the model&apos;s data. Calculated by
-          the {result.algorithm.replace(/_/g, " ")} model.
+          Average yearly cost. It is higher than the predicted cost for {formatPercent(result.risk_percentile, 0)} of people in the
+          model&apos;s data, which is what the risk label describes. Calculated by the {result.algorithm.replace(/_/g, " ")} model.
         </p>
+        {result.data_provenance === "CALIBRATED_FIXTURE" ? (
+          <Note tone="warn" title="Illustrative only" className="mt-4">
+            This model is trained on synthetic data generated to match published NSS 75th Round averages, not on survey records
+            of real people. Treat the figures as a demonstration.
+          </Note>
+        ) : null}
         <div className="mt-6">
-          <RangeGauge quantiles={result.quantiles} expected={result.expected_cost} market={market} />
+          <RangeGauge
+            quantiles={result.quantiles}
+            expected={result.expected_cost}
+            market={market}
+            zeroSpend={result.zero_spend_probability}
+          />
         </div>
+        {result.estimate_outside_band ? (
+          <Note tone="info" title="The average sits outside the likely range" className="mt-4">
+            A small chance of a very expensive year pulls the average above what most years cost. Plan around the range for a
+            typical year and the average for budgeting over many years.
+          </Note>
+        ) : null}
       </div>
 
       {result.shap ? (
         <Part
           title="Why this amount"
-          description={`Each line is the ${unit} amount one factor adds to or takes off the typical person's cost. The lines add up exactly to your estimate.`}
+          description={`Each line is an estimate of the ${unit} amount one factor adds to or takes off the typical person's cost, from ${
+            result.shap.n_permutations ?? 8
+          } sampled orderings of the factors. The lines add up exactly to your estimate.`}
         >
           <ShapWaterfall shap={result.shap} total={result.expected_cost} market={market} />
         </Part>

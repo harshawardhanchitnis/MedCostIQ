@@ -8,17 +8,18 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Note, Sheet } from "@/components/ui/primitives";
-import type { Role } from "@/lib/api/types";
+import { usePublicConfig } from "@/lib/api/hooks";
+import type { DemoAccount, Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
 import { useMarket, withMarket } from "@/lib/market-context";
 
-export const DEMO_PASSWORD = "MedCostIQ!2026";
-
-export const DEMO_ACCOUNTS: Array<{ role: Role; email: string; title: string; blurb: string }> = [
-  { role: "MEMBER", email: "member@medcostiq.dev", title: "Member", blurb: "Estimates, what-if, plan comparison, household and saved estimates." },
-  { role: "ACTUARY", email: "actuary@medcostiq.dev", title: "Actuary", blurb: "Everything above, plus group pricing, the model registry and fairness checks." },
-  { role: "ADMIN", email: "admin@medcostiq.dev", title: "Admin", blurb: "Everything above, plus promoting models, changing roles and the audit log." },
-];
+/** Role descriptions only. The demo accounts and their password come from GET /meta/config at runtime and only a
+ * development API lists them, so neither is ever compiled into the bundle. */
+const ROLE_COPY: Record<Role, { title: string; blurb: string }> = {
+  MEMBER: { title: "Member", blurb: "Estimates, what-if, plan comparison, household and saved estimates." },
+  ACTUARY: { title: "Actuary", blurb: "Everything above, plus group pricing, the model registry and fairness checks." },
+  ADMIN: { title: "Admin", blurb: "Everything above, plus promoting models, changing roles and the audit log." },
+};
 
 const loginSchema = z.object({
   email: z.email("Enter an email address like name@example.com"),
@@ -33,7 +34,8 @@ const registerSchema = z
       .string()
       .min(10, "Use at least 10 characters")
       .regex(/[A-Za-z]/, "Include at least one letter")
-      .regex(/\d/, "Include at least one number"),
+      .regex(/\d/, "Include at least one number")
+      .refine((v) => new Set(v.toLowerCase()).size >= 6, "Use at least 6 different characters"),
     confirm: z.string(),
   })
   .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "The two passwords don't match" });
@@ -58,29 +60,39 @@ function AuthLayout({ title, intro, form, aside }: { title: string; intro: React
   );
 }
 
-export function DemoAccounts({ onPick, action = "Fill in" }: { onPick: (email: string) => void; action?: string }) {
+/** The demo-account panel: rendered only when the API says this deployment has public demo accounts. */
+export function DemoAccounts({
+  onPick,
+  action = "Fill in",
+}: {
+  onPick: (account: DemoAccount, password: string) => void;
+  action?: string;
+}) {
+  const { data } = usePublicConfig();
+  if (!data?.demo_accounts_enabled || !data.demo_password || data.demo_accounts.length === 0) return null;
+  const password = data.demo_password;
   return (
-    <div>
+    <div data-testid="demo-accounts">
       <h2 className="text-[1.375rem] font-[650]">Try a demo account</h2>
       <p className="mt-1 max-w-[32rem] text-sm text-muted">
-        These exist only in development builds. Each one shows what a different role can do. All use the password{" "}
-        <code className="fig rounded-tag bg-ink/[0.07] px-1.5 py-0.5 text-ink">{DEMO_PASSWORD}</code>.
+        This is a development server, so it has demo accounts. Each one shows what a different role can do. All use the
+        password <code className="fig rounded-tag bg-ink/[0.07] px-1.5 py-0.5 text-ink">{password}</code>.
       </p>
       <ul className="mt-5 border-t-2 border-ink">
-        {DEMO_ACCOUNTS.map((a) => (
+        {data.demo_accounts.map((a) => (
           <li key={a.role} className="border-b border-rule">
             <button
               type="button"
-              onClick={() => onPick(a.email)}
+              onClick={() => onPick(a, password)}
               data-testid={`demo-${a.role}`}
               className="group grid w-full grid-cols-[6.5rem_minmax(0,1fr)_auto] items-baseline gap-x-4 py-3.5 text-left focus-visible:outline-2 focus-visible:outline-ink"
             >
               <span className="font-display text-[1.1rem] font-[650] [font-stretch:86%]">
-                <span className="group-hover:marked">{a.title}</span>
+                <span className="group-hover:marked">{ROLE_COPY[a.role]?.title ?? a.role}</span>
               </span>
               <span className="min-w-0">
                 <span className="fig block truncate text-sm text-ink-2">{a.email}</span>
-                <span className="mt-0.5 block text-[13px] text-muted">{a.blurb}</span>
+                <span className="mt-0.5 block text-[13px] text-muted">{ROLE_COPY[a.role]?.blurb ?? a.name}</span>
               </span>
               <span className="text-sm font-semibold text-ink-2 underline decoration-rule-strong underline-offset-4 group-hover:decoration-ink">
                 {action}
@@ -141,9 +153,9 @@ export function LoginForm() {
       }
       aside={
         <DemoAccounts
-          onPick={(email) => {
-            form.setValue("email", email, { shouldValidate: true });
-            form.setValue("password", DEMO_PASSWORD, { shouldValidate: true });
+          onPick={(account, password) => {
+            form.setValue("email", account.email, { shouldValidate: true });
+            form.setValue("password", password, { shouldValidate: true });
           }}
         />
       }
@@ -183,7 +195,12 @@ export function RegisterForm() {
             <Input id="r-email" type="email" autoComplete="email" aria-invalid={!!err.email} {...form.register("email")} data-testid="register-email" />
           </Field>
           <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Password" htmlFor="r-password" error={err.password?.message} hint="10+ characters, a letter and a number">
+            <Field
+              label="Password"
+              htmlFor="r-password"
+              error={err.password?.message}
+              hint="10+ characters with letters and numbers; avoid common words and your e-mail"
+            >
               <Input id="r-password" type="password" autoComplete="new-password" aria-invalid={!!err.password} {...form.register("password")} data-testid="register-password" />
             </Field>
             <Field label="Repeat password" htmlFor="r-confirm" error={err.confirm?.message}>
