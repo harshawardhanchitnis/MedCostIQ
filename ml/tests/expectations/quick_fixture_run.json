@@ -1,0 +1,131 @@
+{
+  "IN_BENCHMARK_10F": {
+    "champion": "xgboost",
+    "models": {
+      "blend": {
+        "mae": 2251.71,
+        "r2": 0.6577
+      },
+      "lightgbm": {
+        "mae": 2162.17,
+        "r2": 0.6453
+      },
+      "linear_baseline": {
+        "mae": 2907.25,
+        "r2": 0.5658
+      },
+      "tweedie_glm": {
+        "mae": 3064.75,
+        "r2": 0.5425
+      },
+      "xgboost": {
+        "mae": 2067.18,
+        "r2": 0.6737
+      }
+    },
+    "within_one_se": [
+      "blend",
+      "xgboost"
+    ]
+  },
+  "IN_CLINICAL_NSS": {
+    "champion": "tweedie_glm",
+    "models": {
+      "blend": {
+        "mae": 3749.15,
+        "r2": 0.056
+      },
+      "lightgbm": {
+        "mae": 3739.76,
+        "r2": 0.0761
+      },
+      "linear_baseline": {
+        "mae": 4065.85,
+        "r2": 0.0877
+      },
+      "tweedie_glm": {
+        "mae": 3846.38,
+        "r2": -0.1168
+      },
+      "two_part_hurdle": {
+        "mae": 3765.04,
+        "r2": 0.1048
+      },
+      "xgboost": {
+        "mae": 3799.35,
+        "r2": 0.0796
+      }
+    },
+    "within_one_se": [
+      "blend",
+      "tweedie_glm"
+    ]
+  },
+  "US_BENCHMARK_6F": {
+    "champion": "tweedie_glm",
+    "models": {
+      "blend": {
+        "mae": 2355.11,
+        "r2": 0.874
+      },
+      "legacy_mlr": {
+        "mae": 4242.4,
+        "r2": 0.7455
+      },
+      "legacy_rfr": {
+        "mae": 2736.74,
+        "r2": 0.8402
+      },
+      "lightgbm": {
+        "mae": 2412.75,
+        "r2": 0.8701
+      },
+      "tweedie_glm": {
+        "mae": 2559.88,
+        "r2": 0.8699
+      },
+      "xgboost": {
+        "mae": 2386.32,
+        "r2": 0.8713
+      }
+    },
+    "within_one_se": [
+      "blend",
+      "tweedie_glm",
+      "xgboost"
+    ]
+  },
+  "US_CLINICAL_MEPS": {
+    "champion": "tweedie_glm",
+    "models": {
+      "blend": {
+        "mae": 9653.44,
+        "r2": 0.1409
+      },
+      "lightgbm": {
+        "mae": 9768.86,
+        "r2": 0.1141
+      },
+      "linear_baseline": {
+        "mae": 9987.21,
+        "r2": 0.1198
+      },
+      "tweedie_glm": {
+        "mae": 9889.6,
+        "r2": 0.1409
+      },
+      "two_part_hurdle": {
+        "mae": 9637.77,
+        "r2": 0.1088
+      },
+      "xgboost": {
+        "mae": 9690.91,
+        "r2": 0.1127
+      }
+    },
+    "within_one_se": [
+      "blend",
+      "tweedie_glm"
+    ]
+  }
+}

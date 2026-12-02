@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import lightgbm as lgb
@@ -14,6 +15,7 @@ from sklearn.base import BaseEstimator, RegressorMixin
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.impute import SimpleImputer
+from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LinearRegression, TweedieRegressor
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -21,7 +23,13 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from medcostiq_ml.engineering import engineer, inputs_frame, split_columns
 from medcostiq_ml.features import get_spec
 
-N_JOBS = 8
+#: Threads for LightGBM / XGBoost / random forest. Defaults to every available core; override with
+#: MEDCOSTIQ_N_JOBS (e.g. 1 inside a CPU-limited container).
+N_JOBS = int(os.environ.get("MEDCOSTIQ_N_JOBS") or os.cpu_count() or 1)
+
+#: Simplicity order used by the one-standard-error selection rule (lower = simpler).
+COMPLEXITY = {"linear_baseline": 0, "legacy_mlr": 0, "tweedie_glm": 1, "two_part_hurdle": 2, "legacy_rfr": 3,
+              "lightgbm": 3, "xgboost": 3, "blend": 4}
 
 ALGORITHM_NAMES = {
     "legacy_mlr": "Legacy Multiple Linear Regression (original notebook replica)",
@@ -69,8 +77,9 @@ class HurdleRegressor(BaseEstimator, RegressorMixin):
         self.reg_params = reg_params
         self.random_state = random_state
 
-    def fit(self, X: pd.DataFrame, y: np.ndarray) -> HurdleRegressor:
+    def fit(self, X: pd.DataFrame, y: np.ndarray, sample_weight: np.ndarray | None = None) -> HurdleRegressor:
         y = np.asarray(y, dtype=float)
+        w = np.ones(len(y)) if sample_weight is None else np.asarray(sample_weight, dtype=float)
         pos = y > 0
         cp = {"n_estimators": 300, "learning_rate": 0.05, "num_leaves": 31, "min_child_samples": 40,
               "subsample": 0.9, "subsample_freq": 1, "colsample_bytree": 0.9, **(self.clf_params or {})}
@@ -78,17 +87,27 @@ class HurdleRegressor(BaseEstimator, RegressorMixin):
               "subsample": 0.9, "subsample_freq": 1, "colsample_bytree": 0.9, **(self.reg_params or {})}
         self.clf_ = lgb.LGBMClassifier(objective="binary", random_state=self.random_state, n_jobs=N_JOBS,
                                        verbose=-1, **cp)
-        self.clf_.fit(X, pos.astype(int))
+        self.clf_.fit(X, pos.astype(int), sample_weight=w)
         self.reg_ = lgb.LGBMRegressor(objective="gamma", random_state=self.random_state, n_jobs=N_JOBS,
                                       verbose=-1, **rp)
-        self.reg_.fit(X[pos], y[pos])
-        # severity bias correction so that the in-sample mean of positives is matched exactly
-        self.sev_scale_ = float(y[pos].mean() / max(self.reg_.predict(X[pos]).mean(), 1e-9))
+        self.reg_.fit(X[pos], y[pos], sample_weight=w[pos])
+        # severity bias correction so that the (weighted) in-sample mean of positives is matched exactly
+        self.sev_scale_ = float(np.average(y[pos], weights=w[pos])
+                                / max(np.average(self.reg_.predict(X[pos]), weights=w[pos]), 1e-9))
         return self
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
-        p = self.clf_.predict_proba(X)[:, 1]
-        return p * self.reg_.predict(X) * self.sev_scale_
+        if len(X) >= 256:  # large batches (SHAP coalitions, batch scoring): the two parts are independent and
+            # LightGBM releases the GIL while predicting, so run them side by side
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                fp = pool.submit(self.clf_.predict_proba, X)
+                fs = pool.submit(self.reg_.predict, X)
+                p, sev = np.asarray(fp.result())[:, 1], np.asarray(fs.result())
+        else:
+            p, sev = np.asarray(self.clf_.predict_proba(X))[:, 1], np.asarray(self.reg_.predict(X))
+        return p * sev * self.sev_scale_
 
 
 class MedModel(BaseEstimator, RegressorMixin):
@@ -149,25 +168,32 @@ class MedModel(BaseEstimator, RegressorMixin):
 
     # -- sklearn API --------------------------------------------------------------------
     def fit(self, X: pd.DataFrame, y: Any, sample_weight: Any = None) -> MedModel:
+        """Fit on raw rows. ``sample_weight`` (e.g. MEPS survey weights) reaches every estimator."""
         if self.algorithm == "blend":
             members = (self.params or {})["members"]
-            self.members_ = {a: MedModel(self.mode, a, dict(pp), self.random_state).fit(X, y) for a, pp in members.items()}
+            self.members_ = {a: MedModel(self.mode, a, dict(pp), self.random_state).fit(X, y, sample_weight)
+                             for a, pp in members.items()}
             return self
         M = self._matrix(X)
         self.est_ = self._build(M if isinstance(M, pd.DataFrame) else pd.DataFrame(M))
         y = np.asarray(y, dtype=float)
-        if sample_weight is not None and self.algorithm in ("lightgbm", "xgboost"):
-            self.est_.fit(M, y, sample_weight=sample_weight)
-        else:
+        if sample_weight is None:
             self.est_.fit(M, y)
+        elif isinstance(self.est_, Pipeline):  # linear_baseline (ols) and tweedie_glm (glm): route to final step
+            self.est_.fit(M, y, **{f"{self.est_.steps[-1][0]}__sample_weight": np.asarray(sample_weight, float)})
+        else:
+            self.est_.fit(M, y, sample_weight=np.asarray(sample_weight, float))
         return self
 
-    def predict(self, X: pd.DataFrame) -> np.ndarray:
+    def predict(self, X: pd.DataFrame, M: pd.DataFrame | None = None) -> np.ndarray:
+        """Predict from raw rows. ``M`` may pass ``engineer(spec, X)`` when the caller already has it."""
         if self.algorithm == "blend":
-            M = engineer(get_spec(self.mode), X)  # engineer once, share across members
+            M = engineer(get_spec(self.mode), X) if M is None else M  # engineer once, share across members
             return np.mean([np.clip(np.asarray(m.est_.predict(M), dtype=float), 0.0, None)
                             for m in self.members_.values()], axis=0)
-        pred = np.asarray(self.est_.predict(self._matrix(X)), dtype=float)
+        if M is None or self.algorithm in ("legacy_mlr", "legacy_rfr"):
+            M = self._matrix(X)
+        pred = np.asarray(self.est_.predict(M), dtype=float)
         return np.clip(pred, 0.0, None)
 
     @property
@@ -195,7 +221,8 @@ class QuantileHeads(BaseEstimator):
         raw = np.column_stack([np.clip(self.models_[t].predict(M), 0, None) for t in self.levels])
         return np.sort(raw, axis=1)
 
-    def fit(self, X: pd.DataFrame, y: Any, X_cal: pd.DataFrame, y_cal: Any) -> QuantileHeads:
+    def fit(self, X: pd.DataFrame, y: Any, X_cal: pd.DataFrame, y_cal: Any,
+            sample_weight: Any = None) -> QuantileHeads:
         spec = get_spec(self.mode)
         small = len(X) < 5000
         p = {"n_estimators": 300 if small else 400, "learning_rate": 0.03 if small else 0.04,
@@ -205,7 +232,7 @@ class QuantileHeads(BaseEstimator):
         self.models_ = {}
         for tau in self.levels:
             m = lgb.LGBMRegressor(objective="quantile", alpha=tau, random_state=11, n_jobs=N_JOBS, verbose=-1, **p)
-            m.fit(M, np.asarray(y, dtype=float))
+            m.fit(M, np.asarray(y, dtype=float), sample_weight=sample_weight)
             self.models_[tau] = m
         y_cal = np.asarray(y_cal, dtype=float)
         n = len(y_cal)
@@ -239,23 +266,70 @@ class ServiceLineModel(BaseEstimator):
         self.lines = lines
         self.params = params
 
-    def fit(self, X: pd.DataFrame, Y: pd.DataFrame) -> ServiceLineModel:
+    def fit(self, X: pd.DataFrame, Y: pd.DataFrame, sample_weight: Any = None) -> ServiceLineModel:
         M = engineer(get_spec(self.mode), X)
         nums, cats = split_columns(M)
         alpha = float((self.params or {}).get("alpha", 1e-3))
         self.models_ = {}
         self.prior_ = {}
-        tot = float(Y.to_numpy().sum())
+        w = np.ones(len(Y)) if sample_weight is None else np.asarray(sample_weight, dtype=float)
+        tot = float((Y.to_numpy() * w[:, None]).sum())
         for line in self.lines:
             y = Y[line].to_numpy(dtype=float)
-            self.prior_[line] = float(y.sum() / tot) if tot > 0 else 1.0 / len(self.lines)
+            self.prior_[line] = float((y * w).sum() / tot) if tot > 0 else 1.0 / len(self.lines)
             m = Pipeline([("pre", _linear_preprocessor(nums, cats)),
                           ("glm", TweedieRegressor(power=1.5, alpha=alpha, link="log", max_iter=3000, tol=1e-6))])
-            m.fit(M, y)
+            m.fit(M, y, glm__sample_weight=w)
             self.models_[line] = m
         return self
 
+    def _common_preprocessor(self) -> Any:
+        """The lines' fitted preprocessor when all of them are byte-for-byte identical, else None.
+
+        Every line's pipeline fits the same preprocessor on the same frame, so in practice they are identical and
+        the frame needs transforming only once per call. Checked once per loaded model (not trusted blindly)."""
+        if not hasattr(self, "_common_pre"):
+            import pickle
+
+            pres = [m.named_steps["pre"] for m in self.models_.values()]
+            same = len({pickle.dumps(pre) for pre in pres}) == 1
+            self._common_pre = pres[0] if same else None
+        return self._common_pre
+
     def shares(self, X: pd.DataFrame, M: pd.DataFrame | None = None) -> pd.DataFrame:
         M = engineer(get_spec(self.mode), X) if M is None else M
-        raw = pd.DataFrame({k: np.clip(m.predict(M), 1e-6, None) for k, m in self.models_.items()}, index=X.index)
+        pre = self._common_preprocessor()
+        if pre is not None:
+            Z = pre.transform(M)
+            preds = {k: m.named_steps["glm"].predict(Z) for k, m in self.models_.items()}
+        else:
+            preds = {k: m.predict(M) for k, m in self.models_.items()}
+        raw = pd.DataFrame({k: np.clip(v, 1e-6, None) for k, v in preds.items()}, index=X.index)
         return raw.div(raw.sum(axis=1), axis=0)
+
+
+class ZeroSpendModel(BaseEstimator):
+    """Calibrated probability that a person has no spend in the year (zero-inflated suites only).
+
+    A LightGBM classifier fitted on the proper-training part, then isotonic calibration on a held-out calibration
+    fold, so "chance of no spend" means what it says. Replaces a P10 that is simply zero for most people.
+    """
+
+    def __init__(self, mode: str):
+        self.mode = mode
+
+    def fit(self, X: pd.DataFrame, y: Any, X_cal: pd.DataFrame, y_cal: Any,
+            sample_weight: Any = None) -> ZeroSpendModel:
+        spec = get_spec(self.mode)
+        self.clf_ = lgb.LGBMClassifier(objective="binary", n_estimators=300, learning_rate=0.04, num_leaves=15,
+                                       min_child_samples=40, subsample=0.9, subsample_freq=1,
+                                       colsample_bytree=0.9, random_state=13, n_jobs=N_JOBS, verbose=-1)
+        self.clf_.fit(engineer(spec, X), (np.asarray(y, float) == 0).astype(int), sample_weight=sample_weight)
+        raw = np.asarray(self.clf_.predict_proba(engineer(spec, X_cal)))[:, 1]
+        self.iso_ = IsotonicRegression(y_min=0.0, y_max=1.0, out_of_bounds="clip")
+        self.iso_.fit(raw, (np.asarray(y_cal, float) == 0).astype(float))
+        return self
+
+    def predict(self, X: pd.DataFrame, M: pd.DataFrame | None = None) -> np.ndarray:
+        M = engineer(get_spec(self.mode), X) if M is None else M
+        return np.clip(self.iso_.predict(np.asarray(self.clf_.predict_proba(M))[:, 1]), 0.0, 1.0)

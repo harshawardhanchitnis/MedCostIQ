@@ -28,6 +28,7 @@ import pandas as pd
 from pipelines import india_calibration as cal
 from pipelines._common import (
     FIXTURES_DIR,
+    LICENCES,
     PROCESSED_DIR,
     RAW_DIR,
     PipelineResult,
@@ -203,14 +204,14 @@ def run_live(input_dir: Path, output_dir: Path, write_fixture: bool = True) -> P
     ).fillna(cal.DEFAULT_PRIVATE_MULTIPLIER)
     full_out["source"] = SOURCE_TEXT
     out = write_parquet(
-        full_out, output_dir / "in_pmjay_hbp_full.parquet", provenance="OFFICIAL_SAMPLE",
+        full_out, output_dir / "in_pmjay_hbp_full.parquet", licence=LICENCES["pmjay"], provenance="OFFICIAL_SAMPLE",
         source="NHA HBP 2022 Annexure-1 (indiaspend.com/h-library/hbp-2022-1.pdf)",
         notes="All parsed HBP 2022 procedures with official X/Y/Z city-category rates.", inputs=inputs, extra=extra,
     )
     if write_fixture:
         sample = to_contract(build_sample(full))
         write_parquet(
-            sample, FIXTURE_PATH, provenance="OFFICIAL_SAMPLE",
+            sample, FIXTURE_PATH, licence=LICENCES["pmjay"], provenance="OFFICIAL_SAMPLE",
             source="NHA HBP 2022 Annexure-1 (indiaspend.com/h-library/hbp-2022-1.pdf)",
             notes=(
                 "Specialty-stratified sample of official HBP 2022 package rates. Tier rates are the official "
@@ -236,7 +237,7 @@ def run_fixtures(output_dir: Path) -> PipelineResult:
     validate(df)
     prov = read_provenance(FIXTURE_PATH)
     provenance = prov.get("data_provenance", "OFFICIAL_SAMPLE")
-    out = write_parquet(df, output_dir / "in_pmjay_hbp.parquet", provenance=provenance,
+    out = write_parquet(df, output_dir / "in_pmjay_hbp.parquet", licence=LICENCES["pmjay"], provenance=provenance,
                         source=f"fixture copy of {FIXTURE_PATH.name}", notes=prov.get("notes", ""))
     return PipelineResult("in_pmjay", out, len(df), provenance, 0.0, {})
 

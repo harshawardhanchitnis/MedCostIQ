@@ -25,7 +25,16 @@ import numpy as np
 import pandas as pd
 
 from medcostiq_ml.contracts import CMS_PLAN_SCHEMA, CMS_RATE_SCHEMA
-from pipelines._common import FIXTURES_DIR, PROCESSED_DIR, RAW_DIR, PipelineResult, base_parser, timed, write_parquet
+from pipelines._common import (
+    FIXTURES_DIR,
+    LICENCES,
+    PROCESSED_DIR,
+    RAW_DIR,
+    PipelineResult,
+    base_parser,
+    timed,
+    write_parquet,
+)
 
 PLAN_YEAR = 2026
 SAMPLE_STATES = ("TX", "FL", "NC", "OH", "MI", "AZ", "TN", "IN", "WI", "SC", "MO", "UT", "OR", "AL")
@@ -107,7 +116,10 @@ def _age_bounds(a: str) -> tuple[int, int]:
         lo, hi = a.split("-")
         return int(lo), int(hi)
     if "over" in a:
-        return int(_NUM.search(a).group(0)), 120
+        m = _NUM.search(a)
+        if m is None:
+            raise ValueError(f"unparseable age band {a!r}")
+        return int(m.group(0)), 120
     return int(a), int(a)
 
 
@@ -162,21 +174,21 @@ def run(source: str = "fixtures", input_dir: Path | None = None, output_dir: Pat
         plans = CMS_PLAN_SCHEMA.validate(plans[plans.plan_code.isin(set(rates.plan_code))].reset_index(drop=True))
         rates = CMS_RATE_SCHEMA.validate(rates)
         src = "CMS Exchange PUFs PY2026 (Plan Attributes + Rate PUF), Rating Area 1, standard variant"
-        write_parquet(plans, output_dir / "us_cms_plans.parquet", provenance="LIVE_OFFICIAL", source=src,
+        write_parquet(plans, output_dir / "us_cms_plans.parquet", licence=LICENCES["cms"], provenance="LIVE_OFFICIAL", source=src,
                       inputs=[plan_csv])
-        write_parquet(rates, output_dir / "us_cms_rates.parquet", provenance="LIVE_OFFICIAL", source=src,
+        write_parquet(rates, output_dir / "us_cms_rates.parquet", licence=LICENCES["cms"], provenance="LIVE_OFFICIAL", source=src,
                       inputs=[rate_csv])
         ps, rs = sample_catalog(plans, rates)
-        write_parquet(CMS_PLAN_SCHEMA.validate(ps), fx_plans, provenance="OFFICIAL_SAMPLE",
+        write_parquet(CMS_PLAN_SCHEMA.validate(ps), fx_plans, licence=LICENCES["cms"], provenance="OFFICIAL_SAMPLE",
                       source=src + f"; deterministic low/median/high sample per state x tier in {', '.join(SAMPLE_STATES)}",
                       inputs=[plan_csv])
-        write_parquet(CMS_RATE_SCHEMA.validate(rs), fx_rates, provenance="OFFICIAL_SAMPLE", source=src, inputs=[rate_csv])
+        write_parquet(CMS_RATE_SCHEMA.validate(rs), fx_rates, licence=LICENCES["cms"], provenance="OFFICIAL_SAMPLE", source=src, inputs=[rate_csv])
         return PipelineResult("ingest_us_cms", output_dir / "us_cms_plans.parquet", len(plans), "LIVE_OFFICIAL", 0.0,
                               {"sample_plans": len(ps), "states": int(plans.region_code.nunique())})
     ps = CMS_PLAN_SCHEMA.validate(pd.read_parquet(fx_plans))
     rs = CMS_RATE_SCHEMA.validate(pd.read_parquet(fx_rates))
-    write_parquet(ps, output_dir / "us_cms_plans.parquet", provenance="OFFICIAL_SAMPLE", source="fixture", inputs=[fx_plans])
-    write_parquet(rs, output_dir / "us_cms_rates.parquet", provenance="OFFICIAL_SAMPLE", source="fixture", inputs=[fx_rates])
+    write_parquet(ps, output_dir / "us_cms_plans.parquet", licence=LICENCES["cms"], provenance="OFFICIAL_SAMPLE", source="fixture", inputs=[fx_plans])
+    write_parquet(rs, output_dir / "us_cms_rates.parquet", licence=LICENCES["cms"], provenance="OFFICIAL_SAMPLE", source="fixture", inputs=[fx_rates])
     return PipelineResult("ingest_us_cms", output_dir / "us_cms_plans.parquet", len(ps), "OFFICIAL_SAMPLE", 0.0, {})
 
 

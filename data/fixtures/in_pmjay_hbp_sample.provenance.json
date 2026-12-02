@@ -13,6 +13,7 @@
   ],
   "data_provenance": "OFFICIAL_SAMPLE",
   "source": "NHA HBP 2022 Annexure-1 (indiaspend.com/h-library/hbp-2022-1.pdf)",
+  "licence": "Government of India publication (National Health Authority, AB PM-JAY Health Benefit Package 2022). Rates taken from public reproductions of the NHA annexure; see 'source'.",
   "notes": "Specialty-stratified sample of official HBP 2022 package rates. Tier rates are the official Tier1 (X) / Tier2 (Y) / Tier3 (Z) columns. est_private_multiplier is an assumption.",
   "generated_at": "2026-11-28T03:03:10+00:00",
   "inputs": [

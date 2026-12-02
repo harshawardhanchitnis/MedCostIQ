@@ -12,8 +12,9 @@
   ],
   "data_provenance": "PUBLIC_DATASET",
   "source": "legacy/insurance.csv (Brett Lantz, Machine Learning with R; Kaggle 'Medical Cost Personal Datasets')",
+  "licence": "Open Database License (ODbL) 1.0 for the database, Database Contents License for the contents (Kaggle mirichoi0218/insurance; from Brett Lantz, Machine Learning with R). Redistribution allowed with attribution and share-alike.",
   "notes": "exact duplicate rows removed: 1",
-  "generated_at": "2026-11-28T07:39:39+00:00",
+  "generated_at": "2026-12-02T14:45:42+00:00",
   "inputs": [
     {
       "file": "insurance.csv",

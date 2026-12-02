@@ -8,8 +8,10 @@ Sources
 -------
 [NSS75]  MoSPI, NSS 75th Round (July 2017 - June 2018), "Key Indicators of Social Consumption in
          India: Health" (Schedule 25.0). Survey covered 113,823 households (64,552 rural, 49,271 urban).
-         Figures below are the all-India KI-report values as summarised in the MedCostIQ research brief;
-         values marked "approx." are rounded / not re-verified against the PDF table in this build.
+         Every figure below cites its Statement and PDF page in the official report
+         (mospi.gov.in/sites/default/files/publication_reports/KI_Health_75th_Final.pdf, 127 pages), checked
+         against the PDF on 2 December 2026. Two earlier values did not match the report and were corrected
+         (hospitalisation rate, outpatient spend per spell); see docs/NSS_GENERATOR_VALIDATION.md.
 [CPI]    MoSPI / PIB monthly CPI press releases, All-India CPI (Base 2012=100), sub-group 6.1.02 "Health",
          Combined (rural+urban). Values read from the official release PDFs downloaded to data/raw/in_cpi_*:
            - PR December 2017 (mospi.gov.in): Nov-2017 final 132.6, Dec-2017 provisional 133.2
@@ -43,22 +45,23 @@ INFLATION_FACTOR_2017_18_TO_2026 = CPI_HEALTH_MID_2026 / CPI_HEALTH_NSS75_MIDPOI
 # --------------------------------------------------------------------------------------------
 # NSS 75th Round key indicators (2017-18 prices)  [NSS75]
 # --------------------------------------------------------------------------------------------
-#: persons hospitalised in last 365 days per 1,000 persons, excluding childbirth
-HOSP_RATE_PER_1000 = {"RURAL": 34.0, "URBAN": 44.0}
-#: average total medical expenditure per hospitalisation case (excl. childbirth), INR 2017-18
+#: cases of hospitalisation in 365 days per 1,000 population, all ages  [NSS75 Statement 3.7, p.20]
+HOSP_RATE_PER_1000 = {"RURAL": 26.0, "URBAN": 34.0}
+#: average medical expenditure per hospitalisation case, INR 2017-18  [NSS75 Statement 3.15, p.26]
 AVG_EXP_PER_CASE = {
     ("RURAL", "PUBLIC"): 4290.0,
     ("URBAN", "PUBLIC"): 4837.0,
     ("RURAL", "PRIVATE"): 27347.0,
     ("URBAN", "PRIVATE"): 38822.0,
 }
-#: share of hospitalisation cases treated in public hospitals (approx.)
-PUBLIC_SHARE_OF_CASES = {"RURAL": 0.46, "URBAN": 0.35}
-#: proportion of ailing persons (PAP) reporting an ailment in the last 15 days, per person
+#: share of hospitalisation cases in government/public hospitals  [NSS75 Statement 3.10, p.22: 45.7 / 35.3]
+PUBLIC_SHARE_OF_CASES = {"RURAL": 0.457, "URBAN": 0.353}
+#: proportion of persons reporting ailment (PPRA) in the last 15 days  [NSS75 Statement 3.2, p.17]
 PAP_15_DAYS = {"RURAL": 0.068, "URBAN": 0.091}
-#: average medical expenditure on non-hospitalised treatment per ailing person in 15 days (approx.)
-AVG_OP_EXP_PER_SPELL = {"RURAL": 671.0, "URBAN": 848.0}
-#: share of persons covered by any health-expenditure support scheme
+#: average medical expenditure per spell of ailment treated, all providers  [NSS75 Statement 3.20, p.30]
+AVG_OP_EXP_PER_SPELL = {"RURAL": 592.0, "URBAN": 710.0}
+#: share of persons covered by any health-expenditure support scheme  [NSS75 Statement 3.14, p.25:
+#: not covered 85.9% rural, 80.9% urban]
 INSURANCE_COVERAGE = {"RURAL": 0.141, "URBAN": 0.191}
 #: MODELLING ASSUMPTION: split of coverage across scheme types (govt-funded vs employer vs retail)
 COVER_MIX = {

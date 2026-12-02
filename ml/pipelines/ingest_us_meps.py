@@ -28,6 +28,7 @@ import pandas as pd
 from medcostiq_ml.contracts import MEPS_SCHEMA
 from pipelines._common import (
     FIXTURES_DIR,
+    LICENCES,
     PROCESSED_DIR,
     RAW_DIR,
     PipelineResult,
@@ -103,7 +104,10 @@ def harmonise(raw: pd.DataFrame, year: int) -> pd.DataFrame:
 
     out = pd.DataFrame(
         {
+            # person_id identifies a person-YEAR; respondent_id (DUPERSID) identifies the person. MEPS panels
+            # overlap, so one respondent can appear in both the 2022 and 2023 files.
             "person_id": f"{year}-" + df["DUPERSID"].astype(str),
+            "respondent_id": df["DUPERSID"].astype(str),
             "survey_year": year,
             "age": age.clip(0, 85).astype("int64"),
             "sex": df["SEX"].map({1: "male", 2: "female"}),
@@ -170,7 +174,7 @@ def stratified_sample(df: pd.DataFrame, n: int = 4000, seed: int = 2026) -> pd.D
     bucket = pd.Series(0, index=df.index)
     bucket[pos] = pd.qcut(df.loc[pos, "total_expenditure"].rank(method="first"), 10, labels=False) + 1
     frac = n / len(df)
-    idx = []
+    idx: list[int] = []
     for _, grp in df.groupby(bucket):
         k = max(1, round(len(grp) * frac))
         idx.extend(rng.choice(grp.index.to_numpy(), size=min(k, len(grp)), replace=False))
@@ -184,20 +188,28 @@ def run(source: str = "fixtures", input_dir: Path | None = None, output_dir: Pat
     if source == "live":
         df, paths = load_live(input_dir)
         df = MEPS_SCHEMA.validate(df)
-        write_parquet(df, out_path, provenance="LIVE_OFFICIAL",
+        counts = {"person_years": int(len(df)), "distinct_respondents": int(df["respondent_id"].nunique()),
+                  "respondents_in_both_years": int(df["respondent_id"].duplicated(keep=False).groupby(
+                      df["respondent_id"]).any().sum())}
+        write_parquet(df, out_path, licence=LICENCES["meps"], provenance="LIVE_OFFICIAL",
                       source="AHRQ MEPS HC-243 (FY2022) + HC-251 (FY2023) Full-Year Consolidated PUFs",
                       notes=f"CPI-U Medical Care re-based to {TARGET_YEAR} USD: {CPI_MEDICAL}", inputs=paths,
-                      extra={"cpi_medical": CPI_MEDICAL, "target_year": TARGET_YEAR})
+                      extra={"cpi_medical": CPI_MEDICAL, "target_year": TARGET_YEAR, **counts})
         if write_fixture:
             sample = MEPS_SCHEMA.validate(stratified_sample(df))
-            write_parquet(sample, FIXTURE, provenance="OFFICIAL_SAMPLE",
-                          source="Stratified 4,000-person subsample of AHRQ MEPS HC-243 + HC-251 (public domain)",
+            sample_counts = {"person_years": int(len(sample)),
+                             "distinct_respondents": int(sample["respondent_id"].nunique()),
+                             "respondents_in_both_years": int(sample["respondent_id"].duplicated(keep=False).groupby(
+                                 sample["respondent_id"]).any().sum())}
+            write_parquet(sample, FIXTURE, licence=LICENCES["meps"], provenance="OFFICIAL_SAMPLE",
+                          source="Stratified 4,000-person-year subsample of AHRQ MEPS HC-243 + HC-251 (public domain)",
                           notes="Spend-decile + zero-spend stratified; values identical to official microdata after harmonisation",
-                          inputs=paths, extra={"cpi_medical": CPI_MEDICAL, "target_year": TARGET_YEAR})
+                          inputs=paths, extra={"cpi_medical": CPI_MEDICAL, "target_year": TARGET_YEAR,
+                                               **sample_counts})
         return PipelineResult("ingest_us_meps", out_path, len(df), "LIVE_OFFICIAL", 0.0, {})
     df = MEPS_SCHEMA.validate(pd.read_parquet(FIXTURE))
     prov = read_provenance(FIXTURE)
-    write_parquet(df, out_path, provenance="OFFICIAL_SAMPLE", source=prov.get("source", "fixture"),
+    write_parquet(df, out_path, licence=LICENCES["meps"], provenance="OFFICIAL_SAMPLE", source=prov.get("source", "fixture"),
                   notes="copied from committed fixture", inputs=[FIXTURE])
     return PipelineResult("ingest_us_meps", out_path, len(df), "OFFICIAL_SAMPLE", 0.0, {})
 
