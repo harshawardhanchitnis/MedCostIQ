@@ -17,8 +17,8 @@ jobs:
     name: ML pipelines & model gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
           cache: pip
@@ -37,15 +37,17 @@ jobs:
     name: API (ruff, mypy, pytest >= 85% coverage)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
           cache: pip
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b
       - run: pip install -e ml -e "apps/api[dev]"
       - run: ruff check apps/api
-      - run: mypy apps/api/src
+      # run from apps/api so mypy reads [tool.mypy] in apps/api/pyproject.toml
+      - working-directory: apps/api
+        run: mypy
       - working-directory: apps/api
         run: pytest --cov=medcostiq_api --cov-fail-under=85
 
@@ -56,8 +58,8 @@ jobs:
       run:
         working-directory: apps/web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
           cache: npm
@@ -72,13 +74,14 @@ jobs:
     name: Dependency audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - run: pip install pip-audit && pip install -e ml -e apps/api
-      - run: pip-audit --strict --progress-spinner off --skip-editable
-      - uses: actions/setup-node@v4
+      # the repo's own packages are editable installs and are skipped; --strict would turn that skip into a failure
+      - run: pip-audit --progress-spinner off --skip-editable
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
       - working-directory: apps/web
@@ -89,12 +92,12 @@ jobs:
     runs-on: ubuntu-latest
     needs: [ml, api, web]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: cp .env.example .env
       - run: docker compose up --build -d --wait --wait-timeout 300
       - run: curl -fsS http://localhost:8000/api/v1/health/ready
       - run: curl -fsS http://localhost:3000/ -o /dev/null
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - run: pip install httpx && python scripts/smoke_test.py
