@@ -14,17 +14,17 @@ flowchart LR
     end
 
     subgraph API["apps/api · FastAPI (Python 3.13)"]
-        MW["Middleware: request-id · structlog · security headers · CORS allowlist · Redis rate limit · RFC 7807"]
+        MW["Middleware: request-id · structlog · security headers · CORS allowlist · RFC 7807<br/>(Redis rate limits are per-router dependencies)"]
         AUTH["auth: Argon2id · JWT 15 min · rotating HttpOnly refresh · RBAC"]
         PRED["predictions: ModelService (champion per market+mode) · counterfactuals · household MC"]
         PLANS["plans: USBenefitEngine | IndiaBenefitEngine (Strategy)"]
-        GOV["models · governance (fairness, PSI/KS drift, NAIC/IRDAI PDF cards)"]
+        GOV["models · governance (subgroup calibration audit, PSI/KS drift, NAIC/IRDAI PDF cards)"]
         BATCH["batch: CSV validation · PII rejection · SSE progress · sanitised export"]
         CPL["copilot: none | ollama | gemini | openai"]
     end
 
     subgraph ML["ml/ · medcostiq_ml"]
-        REG["ModelRegistry → ModelBundle<br/>expected · conformal P10–P90 · service lines · exact SHAP"]
+        REG["ModelRegistry → ModelBundle (SHA-256 verified)<br/>expected · conformal bands · chance of no spend · service lines · SHAP estimate"]
         ART[("ml/artifacts/<MODE>/…<br/>registry.json")]
     end
 
@@ -46,11 +46,11 @@ flowchart LR
 
 | Layer | Location | Responsibility |
 | --- | --- | --- |
-| Feature contracts | `ml/medcostiq_ml/features.py` | The four `ModeSpec`s: fields, ranges, enums, modifiable levers, service lines, fairness groups |
+| Feature contracts | `ml/medcostiq_ml/features.py` | The four `ModeSpec`s: fields, ranges, enums, required fields, modifiable levers, service lines, audit subgroups |
 | ETL | `ml/pipelines/ingest_*.py` | `--source live / --input-dir` (official files) or `--source fixtures` (offline); Pandera contracts; `*.provenance.json` sidecars |
-| Training | `ml/train.py` | Stratified 5-fold CV, Optuna tuning, champion selection on CV, conformal quantile heads, service-line shares, fairness, drift reference stats, optional MLflow |
+| Training | `ml/train.py` | Respondent-grouped splits, survey weights, Optuna tuning, nested CV, one-SE champion rule with a subgroup-calibration gate, bootstrap intervals, conformal bands + zero-spend probability, service-line shares, drift reference stats, artefact hashes, optional MLflow |
 | Serving | `ml/medcostiq_ml/serving.py` | `ModelRegistry` and `ModelBundle.predict()` / `predict_frame()`, used by both the API and the ARQ worker |
-| API | `apps/api/src/medcostiq_api` | `core/` (config, security, db, redis, logging, errors, rate limiter) and `modules/*` (router → service → repository) |
+| API | `apps/api/src/medcostiq_api` | `core/` (config, security, db, redis, logging, errors, rate limiter, money, PDF) and `modules/*` (router → service; services query SQLAlchemy directly, there is no separate repository layer) |
 | Web | `apps/web/src` | App Router pages, typed API client, TanStack Query, market context, Radix-based UI primitives styled as itemised statements (Atkinson Hyperlegible + Archivo, tokens in `app/globals.css`) |
 
 ## Market isolation (Strategy pattern)
@@ -76,14 +76,15 @@ variant for the SQLite test database.
 
 ## Request lifecycle: `POST /api/v1/predictions/estimate`
 
-1. Middleware assigns or propagates `X-Request-ID`, applies the sliding-window rate limit, and binds structlog context.
+1. Middleware assigns or propagates `X-Request-ID` and binds structlog context; the route's rate-limit dependency applies the Redis sliding window.
 2. The Pydantic v2 discriminated body (`market`, `mode`, `inputs`) is checked against `MODE_SPECS`.
 3. `ModelService` looks up the DB champion for `(market, mode)` and loads its `ModelBundle` (cached, thread-safe).
-4. The bundle returns the expected cost, conformal P10/P50/P80/P90, risk tier, service-line breakdown and exact SHAP.
+4. The bundle returns the expected cost, conformal P10/P50/P80/P90 (plus the chance of no spend for zero-inflated suites), risk tier, service-line breakdown and an additive SHAP estimate.
 5. For an authenticated user, a `prediction_runs` row is written. Prometheus counters and histograms are updated.
 
-Measured single-estimate model latency with SHAP: 12–90 ms per champion (`ml/tests/test_models.py`
-enforces p95 < 150 ms).
+Single-estimate model latency with SHAP, measured in-process on distinct inputs (so the explanation cache does
+not help): p95 20–140 ms per champion on a 22-core laptop, with each boosted model limited to
+`MEDCOSTIQ_PREDICT_THREADS` (default 4) threads when predicting. `ml/tests/test_models.py` enforces p95 < 150 ms.
 
 ## Batch underwriting
 
@@ -99,13 +100,19 @@ gross-up (18% GST plus corporate buffer and top-up pool). The CSV export is prot
   (HTTP latency histograms, prediction counters per market/mode, batch rows scored).
 * Security headers: CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`,
   `Permissions-Policy`. Explicit CORS allowlist. Argon2id hashing. Short-lived JWTs. Refresh tokens are stored
-  hashed and rotate on every use; reuse of an old token revokes the whole token family.
-* Production guards: the app refuses to boot with the dev JWT secret or wildcard CORS when `ENVIRONMENT=production`.
+  hashed and rotate on every use, with one live token per family. A rotated token replayed within 15 s from the same
+  browser gets the already-issued successor back; any other replay revokes the whole family.
+* Deployment guards: in any environment other than development/test the app refuses to boot with the built-in or a
+  weak JWT secret, insecure cookies, an in-memory Redis, wildcard CORS, or demo accounts that use the public demo
+  password. `/metrics` is served at the root path only and needs a bearer `METRICS_TOKEN` outside development/test.
 
 ## Deployment
 
-`docker compose up --build` starts `postgres:16`, `redis:7`, `api` (runs migrations, then the idempotent seed,
-then uvicorn), `worker` (ARQ) and `web` (Next.js standalone). Profiles: `mlflow` and `observability` (Prometheus).
+`docker compose up --build` starts `postgres:16`, `redis:7`, a one-shot `migrate` service (Alembic migrations, then
+the idempotent seed, then it exits), `api` (uvicorn) and `worker` (ARQ), which both wait for `migrate`, and `web`
+(Next.js standalone). Profiles: `mlflow` and `observability` (Prometheus). Published ports listen on 127.0.0.1 only
+unless `BIND_ADDRESS` says otherwise. No signing key is committed: in development the entrypoint generates a random
+JWT secret into the `apivar` volume on first boot.
 Champion artifacts (about 18 MB) are committed under `ml/artifacts/`, so the stack boots fully offline.
 `python ml/train.py` rebuilds them from official data, and `--source fixtures --quick` retrains from committed
 samples only.
