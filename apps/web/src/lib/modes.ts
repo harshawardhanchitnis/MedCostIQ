@@ -340,6 +340,6 @@ export function categoryLabel(feat: FeatureSpec, value: FeatureValue): string {
 export const MODE_LABEL: Record<ModeName, { short: string; detail: string }> = {
   US_CLINICAL_MEPS: { short: "Full health profile", detail: "Total spending, all payers. Trained on AHRQ MEPS 2022–2023." },
   US_BENCHMARK_6F: { short: "Quick check", detail: "Six questions. Billed charges, trained on the classic insurance.csv benchmark." },
-  IN_CLINICAL_NSS: { short: "Full health profile", detail: "Total spending incl. hospital stays. NSS 75th Round with PM-JAY package rates." },
+  IN_CLINICAL_NSS: { short: "Full health profile", detail: "Illustrative: trained on synthetic data matched to NSS 75th Round averages, with PM-JAY package rates." },
   IN_BENCHMARK_10F: { short: "Premium check", detail: "Ten questions. Retail health-insurance premium, trained on Indian premium records." },
 };

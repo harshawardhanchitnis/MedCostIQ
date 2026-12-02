@@ -39,6 +39,24 @@ function trimZeros(s: string): string {
 }
 
 /**
+ * Round half away from zero on the shortest decimal form of `value` (what `String(value)` prints), e.g.
+ * roundHalfUp(1.005, 2) === 1.01 where `(1.005).toFixed(2)` gives "1.00". This is the rule Intl.NumberFormat uses and
+ * the API's core/money.py `round_half_up`, so compact figures match the server's PDFs, exports and copilot text.
+ */
+export function roundHalfUp(value: number, decimals: number): number {
+  if (!isFiniteNumber(value)) return value;
+  const [mantissa, exp = "0"] = String(Math.abs(value)).split("e");
+  const shifted = Number(`${mantissa}e${Number(exp) + decimals}`);
+  const rounded = Number(`${Math.round(shifted)}e${-decimals}`);
+  return value < 0 ? -rounded : rounded;
+}
+
+/** Fixed-decimal string of `value` rounded half-up, with trailing zeros trimmed. */
+function fixed(value: number, decimals: number): string {
+  return trimZeros(roundHalfUp(value, decimals).toFixed(decimals));
+}
+
+/**
  * Indian compact notation using lakh (1,00,000) and crore (1,00,00,000).
  * 485000 -> "₹4.85 L", 12000000 -> "₹1.2 Cr", 45000 -> "₹45K".
  */
@@ -46,10 +64,11 @@ export function formatINRCompact(value: number): string {
   if (!isFiniteNumber(value)) return "—";
   const sign = value < 0 ? "-" : "";
   const abs = Math.abs(value);
-  if (abs >= 1e7) return `${sign}₹${trimZeros((abs / 1e7).toFixed(2))} Cr`;
-  if (abs >= 1e5) return `${sign}₹${trimZeros((abs / 1e5).toFixed(2))} L`;
-  if (Math.round(abs) >= 1e3) return `${sign}₹${trimZeros((abs / 1e3).toFixed(1))}K`;
-  return `${sign}₹${Math.round(abs)}`;
+  // the unit is chosen after rounding: 99,99,999.6 is "₹1 Cr", not "₹100 L"
+  if (abs >= 1e7 || roundHalfUp(abs / 1e5, 2) >= 100) return `${sign}₹${fixed(abs / 1e7, 2)} Cr`;
+  if (abs >= 1e5 || roundHalfUp(abs / 1e3, 1) >= 100) return `${sign}₹${fixed(abs / 1e5, 2)} L`;
+  if (roundHalfUp(abs, 0) >= 1e3) return `${sign}₹${fixed(abs / 1e3, 1)}K`;
+  return `${sign}₹${roundHalfUp(abs, 0)}`;
 }
 
 /**
@@ -60,10 +79,10 @@ export function formatUSDCompact(value: number): string {
   if (!isFiniteNumber(value)) return "—";
   const sign = value < 0 ? "-" : "";
   const abs = Math.abs(value);
-  if (abs >= 1e9) return `${sign}$${trimZeros((abs / 1e9).toFixed(1))}B`;
-  if (abs >= 1e6) return `${sign}$${trimZeros((abs / 1e6).toFixed(1))}M`;
-  if (Math.round(abs) >= 1e3) return `${sign}$${trimZeros((abs / 1e3).toFixed(1))}K`;
-  return `${sign}$${Math.round(abs)}`;
+  if (abs >= 1e9 || roundHalfUp(abs / 1e6, 1) >= 1000) return `${sign}$${fixed(abs / 1e9, 1)}B`;
+  if (abs >= 1e6 || roundHalfUp(abs / 1e3, 1) >= 1000) return `${sign}$${fixed(abs / 1e6, 1)}M`;
+  if (roundHalfUp(abs, 0) >= 1e3) return `${sign}$${fixed(abs / 1e3, 1)}K`;
+  return `${sign}$${roundHalfUp(abs, 0)}`;
 }
 
 export function formatCurrency(value: number | null | undefined, market: Market, opts: MoneyOptions = {}): string {

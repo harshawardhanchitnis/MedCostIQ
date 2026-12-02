@@ -1,11 +1,12 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { STATIC_MODES, MODES_BY_MARKET } from "../modes";
 import { api } from "./client";
 import type {
   AuditLog,
   BatchJob,
+  BatchLimits,
   CopilotResponse,
   CounterfactualResponse,
   DriftReport,
@@ -24,6 +25,7 @@ import type {
   Paginated,
   PlanSummary,
   PredictionResult,
+  PublicConfig,
   Procedure,
   Region,
   Role,
@@ -61,6 +63,16 @@ export function normaliseFairness(r: RawFairness): FairnessAudit {
 }
 
 /* ------------------------------------------------------------------ meta */
+
+/** Runtime flags from the API (e.g. whether this deployment has public demo accounts). Never baked into the bundle. */
+export function usePublicConfig() {
+  return useQuery({
+    queryKey: ["public-config"],
+    queryFn: () => api<PublicConfig>("/meta/config", { noRetry: true }),
+    staleTime: 10 * 60_000,
+    retry: 1,
+  });
+}
 
 export function useModes(market: Market) {
   return useQuery({
@@ -143,6 +155,17 @@ export function useRoomRentSim() {
   });
 }
 
+/** Server room-rent simulation for one request (the source of truth); keeps the last answer while a new one loads. */
+export function useRoomRentSimulation(body: RoomRentSimRequest) {
+  return useQuery({
+    queryKey: ["room-rent-sim", body],
+    queryFn: () => api<RoomRentSimResult>("/plans/india/room-rent-sim", { method: "POST", body }),
+    placeholderData: keepPreviousData,
+    staleTime: 10 * 60_000,
+    retry: 1,
+  });
+}
+
 export function useSpecialties(enabled = true) {
   return useQuery({
     queryKey: ["specialties"],
@@ -167,6 +190,16 @@ export function useScenarios(enabled: boolean) {
   return useQuery({
     queryKey: ["scenarios"],
     queryFn: () => api<Scenario[] | Paginated<Scenario>>("/scenarios").then(asList),
+    enabled,
+  });
+}
+
+/** One page of saved scenarios for a market (the API caps a page at 100). */
+export function useScenarioPage(enabled: boolean, market: Market, limit: number, offset: number) {
+  return useQuery({
+    queryKey: ["scenarios", "page", market, limit, offset],
+    queryFn: () => api<Paginated<Scenario>>("/scenarios", { query: { market, limit, offset } }),
+    placeholderData: keepPreviousData,
     enabled,
   });
 }
@@ -204,6 +237,24 @@ export function useBatchJob(id: string | null, poll: boolean) {
     queryFn: () => api<BatchJob>(`/batch/jobs/${id}`),
     enabled: !!id,
     refetchInterval: poll ? 1500 : false,
+  });
+}
+
+/** Upload limits from the API (the batch page must not hard-code them). */
+export function useBatchLimits(enabled: boolean) {
+  return useQuery({
+    queryKey: ["batch-limits"],
+    queryFn: () => api<BatchLimits>("/batch/limits"),
+    staleTime: 30 * 60_000,
+    enabled,
+  });
+}
+
+export function useDeleteBatchJob() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/batch/jobs/${id}`, { method: "DELETE" }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["batch-jobs"] }),
   });
 }
 
@@ -253,7 +304,11 @@ export function useModelDetail(id: string | null) {
 export function usePromoteModel() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<ModelVersion>(`/models/${encodeURIComponent(id)}/promote`, { method: "POST" }),
+    mutationFn: (args: { id: string; force?: boolean; reason?: string }) =>
+      api<ModelVersion>(`/models/${encodeURIComponent(args.id)}/promote`, {
+        method: "POST",
+        body: args.force ? { force: true, reason: args.reason } : {},
+      }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["models"] });
       void qc.invalidateQueries({ queryKey: ["modes"] });
@@ -287,12 +342,15 @@ export function useDrift(modelId: string | null) {
 export function useRunDrift() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (args: { modelId: string; batch_job_id?: string; synthetic_shift?: boolean }) =>
+    mutationFn: (args: { modelId: string; source?: "live" | "batch_job" | "synthetic" | "reference"; batch_job_id?: string; synthetic_shift?: boolean; days?: number }) =>
       api<DriftReport>(`/governance/drift/${encodeURIComponent(args.modelId)}/run`, {
         method: "POST",
-        body: { batch_job_id: args.batch_job_id, synthetic_shift: args.synthetic_shift },
+        body: { source: args.source, batch_job_id: args.batch_job_id, synthetic_shift: args.synthetic_shift, days: args.days },
       }),
-    onSuccess: (data, args) => qc.setQueryData(["drift", args.modelId], data),
+    // a NO_DATA live check is not stored, so it must not replace the latest stored report
+    onSuccess: (data, args) => {
+      if (data.overall_status !== "NO_DATA") qc.setQueryData(["drift", args.modelId], data);
+    },
   });
 }
 
@@ -300,7 +358,7 @@ export function useRunDrift() {
 
 export function useCopilot() {
   return useMutation({
-    mutationFn: (body: { market: Market; question: string; context?: Record<string, unknown> }) =>
+    mutationFn: (body: { market: Market; question: string; prediction_run_id?: string; context?: Record<string, unknown> }) =>
       api<CopilotResponse>("/copilot/explain", { method: "POST", body }),
   });
 }

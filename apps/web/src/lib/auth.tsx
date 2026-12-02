@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, loginRequest, logoutRequest, refreshRequest, setAccessToken, setRefreshHandler } from "./api/client";
+import { ApiError, api, loginRequest, logoutRequest, refreshRequest, setAccessToken, setRefreshHandler } from "./api/client";
 import type { Role, TokenResponse, User } from "./api/types";
 
 type AuthStatus = "loading" | "authenticated" | "anonymous";
@@ -23,6 +23,18 @@ export function roleAtLeast(role: Role | undefined | null, min: Role): boolean {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+/** Non-HttpOnly hint the API sets next to the (HttpOnly) refresh cookie. No hint => no session to restore. */
+export const SESSION_HINT_COOKIE = "mciq_session";
+
+export function hasSessionHint(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.cookie.split(";").some((c) => c.trim().startsWith(`${SESSION_HINT_COOKIE}=`));
+}
+
+function clearSessionHint(): void {
+  if (typeof document !== "undefined") document.cookie = `${SESSION_HINT_COOKIE}=; Max-Age=0; path=/; SameSite=Lax`;
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");
@@ -50,11 +62,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(async (): Promise<string | null> => {
+    // Anonymous visitors have no refresh cookie: skip the round trip (and the 401 it would log on every page load).
+    if (!hasSessionHint()) {
+      apply(null);
+      return null;
+    }
     try {
       const tok = await refreshRequest();
       apply(tok);
       return tok.access_token;
-    } catch {
+    } catch (e) {
+      // the session is gone (expired, revoked or reused): stop trying on every page load. Keep the hint when the API
+      // was merely unreachable.
+      if (e instanceof ApiError && e.status === 401) clearSessionHint();
       apply(null);
       return null;
     }

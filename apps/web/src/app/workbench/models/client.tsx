@@ -6,9 +6,10 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Too
 import { EmptyState, ErrorState, LoadingBlock, ProvenanceBadge, RoleGate } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { AXIS_STROKE, AXIS_TICK, ChartLegend, ChartTooltipBox, GRID_STROKE } from "@/components/ui/chart";
-import { Note, PageHeader, Section, Sheet, SheetHead, Tag } from "@/components/ui/primitives";
+import { Input, Label, Note, PageHeader, Section, Sheet, SheetHead, Tag } from "@/components/ui/primitives";
 import { Segmented } from "@/components/ui/radix";
 import { TBody, TD, TH, THead, TR, Table, TableWrap } from "@/components/ui/table";
+import { ApiError } from "@/lib/api/client";
 import { useModelDetail, useModels, usePromoteModel } from "@/lib/api/hooks";
 import type { Market, ModeName, ModelVersion } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
@@ -22,6 +23,24 @@ export const LEGACY_BASELINES = [
   { name: "Original notebook: linear regression", r2: 0.7447, mae: 4267.21, rmse: 6191.69 },
   { name: "Original notebook: random forest", r2: 0.838, mae: 2771.35, rmse: 4932.65 },
 ];
+
+/** The model's quantile coverage at P90: per-level object (current registries) or a flat float (older ones). */
+export function p90Coverage(m: ModelVersion): number | null {
+  const c = m.metrics.coverage;
+  return c?.levels?.p90?.coverage ?? c?.p90 ?? null;
+}
+
+/** "Champion", or "Provisional champion" when training found no version that passes every gate. */
+export function championLabel(m: ModelVersion): string | null {
+  if (m.status !== "CHAMPION") return null;
+  return m.champion_gate?.status === "PROVISIONAL" ? "Provisional champion" : "Champion";
+}
+
+/** Failed promotion gates from a 409 promotion-gate-failed answer, or null for any other error. */
+function gateFailures(error: unknown): string[] | null {
+  if (!(error instanceof ApiError) || error.status !== 409 || !error.problem?.type?.endsWith("promotion-gate-failed")) return null;
+  return (error.problem.errors ?? []).map((e) => (e as { detail?: string }).detail ?? e.msg ?? "").filter(Boolean);
+}
 
 function CalibrationChart({ model, market }: { model: ModelVersion; market: Market }) {
   const deciles = model.metrics.calibration_deciles ?? [];
@@ -103,6 +122,9 @@ export function ModelsClient() {
   const enabled = status === "authenticated" && hasRole("ACTUARY");
   const models = useModels(market, enabled);
   const promote = usePromoteModel();
+  const [pending, setPending] = useState<ModelVersion | null>(null);
+  const [reason, setReason] = useState("");
+  const gates = gateFailures(promote.error);
   const [mode, setMode] = useState<ModeName>(config.clinicalMode);
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -125,7 +147,7 @@ export function ModelsClient() {
     <div>
       <PageHeader
         title="Models"
-        description="Each candidate is trained with 5-fold stratified cross-validation, tested on held-out data, given calibrated ranges and checked for fairness. One champion serves each estimate type."
+        description="Each candidate is trained with cross-validation, tested on held-out data, given calibrated ranges and checked for subgroup calibration. One champion serves each estimate type, and promotion is gated on those checks."
       />
       <RoleGate min="ACTUARY" feature="the model registry">
         <div className="mb-8">
@@ -202,7 +224,10 @@ export function ModelsClient() {
                           <TD>
                             <span className="flex flex-wrap items-center gap-1.5">
                               <span className="font-semibold">{m.name}</span>
-                              {m.status === "CHAMPION" ? <Tag tone="mark">Champion</Tag> : null}
+                              {championLabel(m) ? <Tag tone={m.champion_gate?.status === "PROVISIONAL" ? "warn" : "mark"}>{championLabel(m)}</Tag> : null}
+                              {m.status !== "CHAMPION" && ["EXCLUDED", "NOT_SELECTABLE"].includes(m.champion_gate?.status ?? "") ? (
+                                <Tag tone="outline">Not eligible</Tag>
+                              ) : null}
                               {m.is_baseline ? <Tag tone="outline">Baseline</Tag> : null}
                             </span>
                             <span className="fig text-[12px] text-muted">{m.version_tag}</span>
@@ -210,12 +235,12 @@ export function ModelsClient() {
                           <TD className="fig text-right font-semibold">{formatRatio(h.r2, 4)}</TD>
                           <TD className="fig text-right">{money(h.mae)}</TD>
                           <TD className="fig text-right">{money(h.rmse)}</TD>
-                          <TD className="fig text-right">{formatRatio(h.tweedie_deviance, 3)}</TD>
+                          <TD className="fig text-right">{h.tweedie_deviance === null ? "n/a" : formatRatio(h.tweedie_deviance, 3)}</TD>
                           <TD className="fig text-right">
                             {formatRatio(cv.r2_mean, 3)}
                             {cv.r2_std !== undefined ? <span className="text-[12px] text-muted"> ±{formatRatio(cv.r2_std, 3)}</span> : null}
                           </TD>
-                          <TD className="fig text-right">{formatPercent(m.metrics.coverage?.p90)}</TD>
+                          <TD className="fig text-right">{formatPercent(p90Coverage(m))}</TD>
                           <TD className={cn("fig text-right", rmseLift !== undefined && rmseLift < 0 && "font-semibold text-down")}>
                             {rmseLift !== undefined ? `${(rmseLift * 100).toFixed(1)}%` : "–"}
                           </TD>
@@ -227,7 +252,9 @@ export function ModelsClient() {
                                 disabled={promote.isPending}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  promote.mutate(m.id);
+                                  setPending(m);
+                                  setReason("");
+                                  promote.mutate({ id: m.id });
                                 }}
                                 data-testid={`promote-${m.algorithm}`}
                               >
@@ -241,7 +268,32 @@ export function ModelsClient() {
                   </TBody>
                 </Table>
               </TableWrap>
-              {promote.isError ? <ErrorState error={promote.error} /> : null}
+              {promote.isError && gates && pending ? (
+                <Note tone="warn" title={`${pending.name} did not pass the promotion checks`}>
+                  <ul className="list-disc space-y-0.5 pl-4" data-testid="promotion-gates">
+                    {gates.map((g) => (
+                      <li key={g}>{g}</li>
+                    ))}
+                  </ul>
+                  <form
+                    className="mt-3 space-y-1.5"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      promote.mutate({ id: pending.id, force: true, reason });
+                    }}
+                  >
+                    <Label>Reason for overriding (kept in the audit log)</Label>
+                    <div className="flex gap-2">
+                      <Input value={reason} onChange={(e) => setReason(e.target.value)} minLength={10} maxLength={1000} aria-label="Override reason" data-testid="promotion-reason" />
+                      <Button type="submit" variant="outline" disabled={reason.trim().length < 10 || promote.isPending} data-testid="promotion-override">
+                        Promote anyway
+                      </Button>
+                    </div>
+                  </form>
+                </Note>
+              ) : promote.isError ? (
+                <ErrorState error={promote.error} />
+              ) : null}
               {promote.isSuccess ? (
                 <Note tone="good" title="Champion changed">
                   New estimates use it straight away, with no downtime.

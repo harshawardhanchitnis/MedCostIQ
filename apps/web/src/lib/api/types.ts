@@ -29,6 +29,20 @@ export interface TokenResponse {
   user: User;
 }
 
+/** GET /meta/config: runtime flags. Demo accounts (and their password) are listed only by development APIs. */
+export interface DemoAccount {
+  email: string;
+  name: string;
+  role: Role;
+  preferred_market: Market;
+}
+
+export interface PublicConfig {
+  demo_accounts_enabled: boolean;
+  demo_accounts: DemoAccount[];
+  demo_password: string | null;
+}
+
 export interface FeatureSpec {
   name: string;
   kind: FeatureKind;
@@ -53,7 +67,8 @@ export interface HoldoutMetrics {
   r2?: number;
   mae?: number;
   rmse?: number;
-  tweedie_deviance?: number;
+  /** null when not defined for the model (non-positive predictions) */
+  tweedie_deviance?: number | null;
   n?: number;
 }
 
@@ -112,11 +127,18 @@ export interface ShapContribution {
   label: string;
   value: FeatureValue;
   contribution: number;
+  /** standard error of the sampled estimate (across permutations) */
+  std_error?: number;
 }
 
 export interface ShapExplanation {
   base_value: number;
   link: "log" | "identity";
+  /** "permutation_shap_estimate": sampled, but the lines add up exactly to the estimate */
+  method?: string;
+  n_permutations?: number;
+  /** mean prediction over the model's reference sample (equals base_value) */
+  reference_mean_prediction?: number;
   contributions: ShapContribution[];
 }
 
@@ -129,8 +151,16 @@ export interface PredictionResult {
   inputs: Inputs;
   expected_cost: number;
   quantiles: Quantiles;
+  /** calibrated chance of no spend in the year (zero-inflated suites only) */
+  zero_spend_probability?: number | null;
+  /** true when the expected (average) cost lies outside this person's own P10-P90 band */
+  estimate_outside_band?: boolean;
+  /** where the expected cost sits among predicted costs for people in the training data */
   risk_tier: RiskTier;
   risk_percentile: number;
+  risk_tier_basis?: string;
+  /** input fields that were not sent and were filled with their documented default */
+  defaults_applied?: string[];
   service_breakdown: ServiceBreakdownItem[];
   shap?: ShapExplanation | null;
   algorithm: string;
@@ -177,6 +207,8 @@ export interface Distribution {
   p90: number;
   p95?: number;
   expected_sum?: number;
+  /** Household only: true when any member's expected cost cannot be reconciled with its quantiles. */
+  inconsistent_quantiles?: boolean;
 }
 
 export interface HouseholdMemberResult {
@@ -188,6 +220,8 @@ export interface HouseholdMemberResult {
   quantiles?: Quantiles;
   risk_tier?: RiskTier;
   inputs?: Inputs;
+  /** The model's expected cost and its P10-P90 disagree; the simulation keeps the quantiles (see APP-04). */
+  inconsistent_quantiles?: boolean;
 }
 
 export interface FloaterAnalysis {
@@ -202,6 +236,7 @@ export interface FloaterAnalysis {
   recommendation: string;
   savings?: number;
   si_exhaustion_probability?: number;
+  si_exhaustion_basis?: string;
 }
 
 export interface HouseholdResponse {
@@ -369,6 +404,8 @@ export interface RoomRentSimRequest {
   consumables_covered?: boolean;
   topup_sum_insured?: number | null;
   topup_deductible?: number | null;
+  /** Resolves the SINGLE_PRIVATE_AC rule to the zone's single-private-AC tariff (default ZONE_1). */
+  treatment_zone?: "ZONE_1" | "ZONE_2" | "ZONE_3" | null;
 }
 
 export interface RoomRentSimResult {
@@ -378,7 +415,10 @@ export interface RoomRentSimResult {
   admissible: number;
   proportionate_deduction_penalty_inr: number;
   consumables_deduction_inr: number;
+  /** Co-pay you actually pay (a super top-up can absorb it). */
   copay_inr: number;
+  /** Co-pay rate x admissible claim, before any top-up. */
+  copay_nominal_inr?: number;
   base_payout: number;
   topup_payout: number;
   oop: number;
@@ -479,7 +519,12 @@ export interface ModelMetrics {
     deviance_mean?: number;
     folds?: number;
   };
-  coverage?: Partial<Record<"p10" | "p50" | "p80" | "p90" | "interval_80", number>>;
+  /** Current registry: per-level objects under `levels`; older registries: flat floats (p90, interval_80, ...). */
+  coverage?: Partial<Record<"p10" | "p50" | "p80" | "p90" | "interval_80", number>> & {
+    levels?: Partial<Record<"p10" | "p50" | "p80" | "p90", CoverageLevel>>;
+    interval_p10_p90?: number | null;
+    method?: string;
+  };
   calibration_deciles?: CalibrationDecile[];
   residuals?: { bins?: number[]; counts?: number[] };
   lift_vs_baseline?: {
@@ -490,6 +535,21 @@ export interface ModelMetrics {
     rmse_pct_change?: number;
     mae_pct_change?: number;
   } | null;
+}
+
+export interface CoverageLevel {
+  target?: number;
+  coverage?: number | null;
+  identified?: boolean;
+  tolerance?: number;
+  status?: "PASS" | "FAIL" | "NOT_IDENTIFIED" | string;
+}
+
+/** Training-time champion eligibility; promotion of EXCLUDED / NOT_SELECTABLE versions needs an override. */
+export interface ChampionGate {
+  status: "ELIGIBLE" | "PROVISIONAL" | "EXCLUDED" | "NOT_SELECTABLE" | string;
+  reasons?: string[];
+  failing_subgroups?: string[];
 }
 
 export interface ModelVersion {
@@ -507,6 +567,7 @@ export interface ModelVersion {
   metrics: ModelMetrics;
   trained_at?: string | null;
   promoted_at?: string | null;
+  champion_gate?: ChampionGate;
 }
 
 export type ParityStatus = "PASS" | "WARN" | "FAIL";
@@ -519,6 +580,8 @@ export interface FairnessRow {
   rmse: number;
   mean_bias: number;
   ae_ratio: number;
+  /** bootstrap 95% interval of the A/E ratio (current registries) */
+  ae_ci95?: [number, number] | null;
   status: ParityStatus;
 }
 
@@ -546,8 +609,13 @@ export interface DriftReport {
   source?: string;
   batch_job_id?: string | null;
   features: DriftFeature[];
-  /** STABLE | WARN | DRIFT | NOT_RUN */
+  /** STABLE | WARN | DRIFT | NOT_RUN | NO_DATA (too little live traffic to judge) */
   overall_status: string;
+  /** LIVE_TRAFFIC: look-back window in days, and the minimum number of requests needed for a verdict */
+  days?: number;
+  min_rows?: number;
+  /** SYNTHETIC_SHIFT reports are a demonstration that the check fires, not monitoring */
+  demonstration?: boolean;
   max_psi?: number | null;
   n_rows?: number;
   created_at?: string;
@@ -556,6 +624,8 @@ export interface DriftReport {
 export interface CopilotResponse {
   answer: string;
   provider: string;
+  /** prediction_run: figures read from the stored estimate; request_context: from the page; none: no figures */
+  grounded_on?: "prediction_run" | "request_context" | "none";
   grounded_facts: string[];
   disclaimer: string;
   market?: Market;
@@ -597,4 +667,13 @@ export interface MarketInfo {
   label: string;
   flag: string;
   regulator: string;
+}
+
+/** GET /batch/limits: upload limits and accepted census columns, so the UI does not hard-code them. */
+export interface BatchLimits {
+  max_bytes: number;
+  max_rows: number;
+  pii_policy: "reject" | "strip";
+  retention_days: number;
+  accepted_columns: Partial<Record<ModeName, string[]>>;
 }

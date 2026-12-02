@@ -8,7 +8,7 @@ import { Figure, FigureRow, Input, Label, Note, PageHeader, Section, Sheet, Tag 
 import { Select, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/radix";
 import { TBody, TD, TH, THead, TR, Table, TableWrap } from "@/components/ui/table";
 import { downloadFile } from "@/lib/api/client";
-import { useCreateScenario, useDeleteScenario, useHousehold, usePlanSearch, useRegions, useScenarios } from "@/lib/api/hooks";
+import { useCreateScenario, useDeleteScenario, useHousehold, usePlanSearch, useRegions, useScenarioPage } from "@/lib/api/hooks";
 import type { HouseholdMember, HouseholdResponse, Inputs, Market, Relationship } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
 import { formatCurrency, formatDate, formatPercent } from "@/lib/format";
@@ -52,12 +52,22 @@ function toMember(market: Market, d: MemberDraft): HouseholdMember {
   return { relationship: d.relationship, name: d.name, inputs };
 }
 
+export const SCENARIO_PAGE_SIZE = 10;
+
 function SavedScenarios() {
   const { market, config } = useMarket();
-  const list = useScenarios(true);
+  const [page, setPage] = useState(0);
+  const list = useScenarioPage(true, market, SCENARIO_PAGE_SIZE, page * SCENARIO_PAGE_SIZE);
   const del = useDeleteScenario();
   const [err, setErr] = useState<string | null>(null);
-  const items = (list.data ?? []).filter((s) => s.market === market);
+  const items = (list.data?.items ?? []).filter((s) => s.market === market);
+  const total = list.data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / SCENARIO_PAGE_SIZE));
+
+  useEffect(() => setPage(0), [market]);
+  useEffect(() => {
+    if (page > 0 && page >= pages) setPage(pages - 1); // the last item of the last page was deleted
+  }, [page, pages]);
 
   if (list.isLoading) return <LoadingBlock rows={4} />;
   if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
@@ -121,6 +131,21 @@ function SavedScenarios() {
           </TBody>
         </Table>
       </TableWrap>
+      {pages > 1 ? (
+        <div className="flex items-center justify-between gap-3 text-sm" data-testid="scenario-pager">
+          <span className="text-muted">
+            {page * SCENARIO_PAGE_SIZE + 1}–{Math.min(total, (page + 1) * SCENARIO_PAGE_SIZE)} of {total}
+          </span>
+          <span className="flex gap-2">
+            <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+              Previous
+            </Button>
+            <Button size="sm" variant="outline" disabled={page + 1 >= pages || list.isPlaceholderData} onClick={() => setPage((p) => p + 1)}>
+              Next
+            </Button>
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -156,6 +181,13 @@ function HouseholdResult({ data, market }: { data: HouseholdResponse; market: Ma
           <Figure label="High year (P80)" value={money(data.household.p80 ?? null)} />
           <Figure label="Bad year (P90)" value={money(data.household.p90)} tone="warn" />
         </FigureRow>
+        {data.household.inconsistent_quantiles ? (
+          <Note tone="warn" title="Treat the spread with care">
+            For {data.members.filter((m) => m.inconsistent_quantiles).map((m) => m.name || m.relationship).join(", ")}, the
+            model&apos;s average cost does not fit its own low-to-high range. The simulation keeps the range, so the
+            average year here can differ from the sum of the estimates.
+          </Note>
+        ) : null}
       </Section>
 
       {market === "US" && data.plan ? (

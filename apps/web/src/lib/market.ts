@@ -107,14 +107,14 @@ export const MARKETS: Record<Market, MarketConfig> = {
     sources: [
       {
         name: "MoSPI NSS 75th Round (Sch. 25.0)",
-        detail: "Health key indicators — calibrated fixture",
+        detail: "Published health indicators; the India clinical model trains on synthetic data matched to them",
         provenance: "CALIBRATED_FIXTURE",
         href: "https://microdata.gov.in",
       },
       {
         name: "AB PM-JAY HBP 2022",
-        detail: "Health Benefit Package procedure rates",
-        provenance: "CALIBRATED_FIXTURE",
+        detail: "Health Benefit Package procedure rates (copies of the NHA annexure)",
+        provenance: "OFFICIAL_SAMPLE",
         href: "https://pmjay.gov.in",
       },
       {

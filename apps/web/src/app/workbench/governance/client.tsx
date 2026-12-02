@@ -5,11 +5,11 @@ import { useEffect, useMemo, useState } from "react";
 import { EmptyState, ErrorState, LoadingBlock, ParityChip, RoleGate } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Label, Note, PageHeader, Section, Tag, type TagTone } from "@/components/ui/primitives";
-import { Select } from "@/components/ui/radix";
+import { Segmented, Select } from "@/components/ui/radix";
 import { TBody, TD, TH, THead, TR, Table, TableWrap } from "@/components/ui/table";
 import { downloadFile } from "@/lib/api/client";
-import { useDrift, useFairness, useModels, useRunDrift } from "@/lib/api/hooks";
-import type { DriftFeature, FairnessRow, Market } from "@/lib/api/types";
+import { useBatchJobs, useDrift, useFairness, useModels, useRunDrift } from "@/lib/api/hooks";
+import type { DriftFeature, DriftReport, FairnessRow, Market } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
 import { formatCurrency, formatDate, formatRatio } from "@/lib/format";
 import { useMarket } from "@/lib/market-context";
@@ -30,7 +30,31 @@ const DRIFT_STATUS: Record<string, { label: string; tone: TagTone }> = {
   WARN: { label: "Watch", tone: "warn" },
   OK: { label: "Stable", tone: "good" },
   STABLE: { label: "Stable", tone: "good" },
+  NO_DATA: { label: "Not enough data", tone: "neutral" },
 };
+
+type DriftSource = "live" | "batch_job" | "synthetic";
+export const DRIFT_SOURCES: Array<{ value: DriftSource; label: string }> = [
+  { value: "live", label: "Live estimates" },
+  { value: "batch_job", label: "A pricing run" },
+  { value: "synthetic", label: "Shifted sample (demo)" },
+];
+
+/** What a drift report was compared with, in words; the synthetic sample is flagged as a demonstration. */
+export function driftSourceText(r: DriftReport): string {
+  switch (r.source) {
+    case "LIVE_TRAFFIC":
+      return `estimates served in the last ${r.days ?? 30} days`;
+    case "BATCH_JOB":
+      return "a group pricing run";
+    case "SYNTHETIC_SHIFT":
+      return "a deliberately shifted sample (demonstration, not real data)";
+    case "REFERENCE":
+      return "the model's own reference sample (sanity check)";
+    default:
+      return (r.source ?? "").replace(/_/g, " ").toLowerCase();
+  }
+}
 const driftStatus = (s: string) => DRIFT_STATUS[s] ?? { label: s.charAt(0) + s.slice(1).toLowerCase(), tone: "neutral" as TagTone };
 
 function FairnessMatrix({ rows, market }: { rows: FairnessRow[]; market: Market }) {
@@ -39,6 +63,7 @@ function FairnessMatrix({ rows, market }: { rows: FairnessRow[]; market: Market 
     for (const r of rows) m.set(r.group, [...(m.get(r.group) ?? []), r]);
     return [...m.entries()];
   }, [rows]);
+  const withCi = rows.some((r) => Array.isArray(r.ae_ci95));
   return (
     <TableWrap>
       <Table data-testid="fairness-matrix">
@@ -50,13 +75,14 @@ function FairnessMatrix({ rows, market }: { rows: FairnessRow[]; market: Market 
             <TH className="text-right">RMSE</TH>
             <TH className="text-right">Mean bias</TH>
             <TH className="text-right">Actual ÷ expected</TH>
-            <TH>Parity</TH>
+            {withCi ? <TH className="text-right">95% interval</TH> : null}
+            <TH>Status</TH>
           </TR>
         </THead>
         {groups.map(([g, list]) => (
           <TBody key={g}>
             <TR>
-              <TD colSpan={7} className="pb-1 pt-4 font-display text-[1.02rem] font-[650] [font-stretch:88%]">
+              <TD colSpan={withCi ? 8 : 7} className="pb-1 pt-4 font-display text-[1.02rem] font-[650] [font-stretch:88%]">
                 {GROUP_LABEL[g] ?? g}
               </TD>
             </TR>
@@ -68,6 +94,9 @@ function FairnessMatrix({ rows, market }: { rows: FairnessRow[]; market: Market 
                 <TD className="fig text-right">{formatCurrency(r.rmse, market)}</TD>
                 <TD className={cn("fig text-right", r.mean_bias > 0 ? "text-warn" : "text-ink")}>{formatCurrency(r.mean_bias, market, { signed: true })}</TD>
                 <TD className="fig text-right font-semibold">{formatRatio(r.ae_ratio, 3)}</TD>
+                {withCi ? (
+                  <TD className="fig text-right text-muted">{r.ae_ci95 ? `${formatRatio(r.ae_ci95[0], 2)}–${formatRatio(r.ae_ci95[1], 2)}` : "–"}</TD>
+                ) : null}
                 <TD>
                   <ParityChip status={r.status} />
                 </TD>
@@ -117,6 +146,9 @@ export function GovernanceClient() {
   const drift = useDrift(modelId);
   const runDrift = useRunDrift();
   const [pdfErr, setPdfErr] = useState<string | null>(null);
+  const [source, setSource] = useState<DriftSource>("live");
+  const [jobId, setJobId] = useState<string>("");
+  const jobs = useBatchJobs(market, enabled);
 
   const champions = useMemo(() => (models.data ?? []).filter((m) => m.status === "CHAMPION"), [models.data]);
   const options = (models.data ?? []).map((m) => ({
@@ -135,13 +167,25 @@ export function GovernanceClient() {
   const fairRows = fairness.data?.rows ?? [];
   const counts = { PASS: 0, WARN: 0, FAIL: 0 } as Record<string, number>;
   for (const r of fairRows) counts[r.status] = (counts[r.status] ?? 0) + 1;
-  const overall = drift.data ? driftStatus(drift.data.overall_status) : null;
+  const selectedModel = (models.data ?? []).find((m) => m.id === modelId);
+  const jobOptions = (jobs.data ?? [])
+    .filter((j) => j.status === "COMPLETED" && j.mode === selectedModel?.mode && j.has_export !== false)
+    .map((j) => ({ value: j.id, label: `${j.filename} (${formatDate(j.created_at)})` }));
+  // a live check with too little traffic is shown but not stored, so it does not replace the latest stored report
+  const noData = runDrift.data?.overall_status === "NO_DATA" && runDrift.variables?.modelId === modelId ? runDrift.data : null;
+  const report = noData ?? drift.data ?? null;
+  const overall = report ? driftStatus(report.overall_status) : null;
+  const run = () => {
+    if (!modelId) return;
+    if (source === "batch_job") runDrift.mutate({ modelId, source, batch_job_id: jobId });
+    else runDrift.mutate({ modelId, source });
+  };
 
   return (
     <div>
       <PageHeader
-        title="Fairness and drift"
-        description={`Checks that each model treats groups alike and that incoming data still looks like its training data, following the ${config.regulatorLong}.`}
+        title="Calibration and drift"
+        description={`Checks that each model is calibrated across groups and that incoming data still looks like its training data, following the ${config.regulatorLong}.`}
         actions={
           modelId ? (
             <Button
@@ -157,7 +201,7 @@ export function GovernanceClient() {
           ) : null
         }
       />
-      <RoleGate min="ACTUARY" feature="fairness and drift checks">
+      <RoleGate min="ACTUARY" feature="calibration and drift checks">
         {models.isLoading ? (
           <LoadingBlock rows={5} />
         ) : models.isError ? (
@@ -175,8 +219,8 @@ export function GovernanceClient() {
             ) : null}
 
             <Section
-              title="Is it fair across groups?"
-              description={`Held-out errors and actual-to-expected ratio by ${market === "US" ? "sex, age band and US census region" : "sex, age band (including 60+), urban or rural, and city tier"}. Pass is 0.90 to 1.10, watch is 0.85 to 1.15.`}
+              title="Subgroup calibration (A/E)"
+              description={`Held-out errors and actual-to-expected ratio by ${market === "US" ? "sex, age band and US census region" : "sex, age band (including 60+), urban or rural, and city tier"}. Pass is 0.90 to 1.10, watch is 0.85 to 1.15. This checks calibration by group; it is not a complete fairness assessment.`}
               actions={
                 <span className="flex gap-1.5">
                   <Tag tone="good">
@@ -190,13 +234,13 @@ export function GovernanceClient() {
               }
             >
               {!modelId ? (
-                <EmptyState title="Choose a model to see its fairness check" />
+                <EmptyState title="Choose a model to see its subgroup calibration" />
               ) : fairness.isLoading ? (
                 <LoadingBlock rows={6} />
               ) : fairness.isError ? (
                 <ErrorState error={fairness.error} onRetry={() => void fairness.refetch()} />
               ) : fairRows.length === 0 ? (
-                <EmptyState title="This model has no fairness check stored" />
+                <EmptyState title="This model has no subgroup calibration stored" />
               ) : (
                 <FairnessMatrix rows={fairRows} market={market} />
               )}
@@ -204,20 +248,42 @@ export function GovernanceClient() {
 
             <Section
               title="Has the incoming data drifted?"
-              description={`Population stability index per feature. Above 0.20 means drift, 0.10 to 0.20 is worth watching.${drift.data?.created_at ? ` Last checked ${formatDate(drift.data.created_at)}.` : ""}`}
+              description={`Population stability index per feature against the training data. Above 0.20 means drift, 0.10 to 0.20 is worth watching. Live estimates are also checked every night.${drift.data?.created_at ? ` Last checked ${formatDate(drift.data.created_at)}.` : ""}`}
               actions={
-                <Button onClick={() => modelId && runDrift.mutate({ modelId, synthetic_shift: true })} disabled={!modelId || runDrift.isPending} data-testid="run-drift">
-                  <Activity /> {runDrift.isPending ? "Checking…" : "Check against a shifted sample"}
-                </Button>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Segmented ariaLabel="Data to check" size="sm" value={source} onChange={setSource} options={DRIFT_SOURCES} />
+                  {source === "batch_job" ? (
+                    <Select value={jobId} onValueChange={setJobId} options={jobOptions} ariaLabel="Pricing run" placeholder={jobOptions.length ? "Choose a run" : "No finished runs for this model"} testId="drift-batch-job" />
+                  ) : null}
+                  <Button onClick={run} disabled={!modelId || runDrift.isPending || (source === "batch_job" && !jobId)} data-testid="run-drift">
+                    <Activity /> {runDrift.isPending ? "Checking…" : "Run check"}
+                  </Button>
+                </span>
               }
             >
+              {source === "synthetic" ? (
+                <Note tone="info" title="Demonstration">
+                  The shifted sample is the model&apos;s reference data with ages, BMI and risk factors moved on purpose. It shows the check firing; it says nothing about
+                  real traffic.
+                </Note>
+              ) : null}
               {runDrift.isError ? <ErrorState error={runDrift.error} /> : null}
-              {drift.isLoading ? (
+              {drift.isLoading && !noData ? (
                 <LoadingBlock rows={3} />
-              ) : drift.isError ? (
+              ) : drift.isError && !noData ? (
                 <ErrorState error={drift.error} onRetry={() => void drift.refetch()} />
-              ) : !drift.data || drift.data.overall_status === "NOT_RUN" || drift.data.features.length === 0 ? (
-                <EmptyState title="No drift check yet">Run one against a deliberately shifted sample, or against a finished group pricing run.</EmptyState>
+              ) : report && report.overall_status === "NO_DATA" ? (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px]">
+                  <span>Overall</span>
+                  <Tag tone="neutral" data-testid="drift-overall">
+                    {overall?.label}
+                  </Tag>
+                  <span className="text-sm text-muted">
+                    {report.n_rows ?? 0} estimates in the last {report.days ?? 30} days; at least {report.min_rows ?? 50} are needed for a verdict.
+                  </span>
+                </div>
+              ) : !report || report.overall_status === "NOT_RUN" || report.features.length === 0 ? (
+                <EmptyState title="No drift check yet">Check recent live estimates, a finished group pricing run, or the shifted demonstration sample.</EmptyState>
               ) : (
                 <>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px]">
@@ -225,20 +291,21 @@ export function GovernanceClient() {
                     <Tag tone={overall?.tone ?? "neutral"} data-testid="drift-overall">
                       {overall?.label}
                     </Tag>
-                    {drift.data.max_psi !== undefined && drift.data.max_psi !== null ? (
+                    {report.source === "SYNTHETIC_SHIFT" ? <Tag tone="outline">Demonstration</Tag> : null}
+                    {report.max_psi !== undefined && report.max_psi !== null ? (
                       <span className="text-sm text-muted">
-                        highest PSI <span className="fig font-semibold text-ink">{formatRatio(drift.data.max_psi, 3)}</span>
+                        highest PSI <span className="fig font-semibold text-ink">{formatRatio(report.max_psi, 3)}</span>
                       </span>
                     ) : null}
-                    {drift.data.source ? <span className="text-sm text-muted">compared with {drift.data.source.replace(/_/g, " ").toLowerCase()}</span> : null}
-                    {drift.data.n_rows ? (
+                    {report.source ? <span className="text-sm text-muted">compared with {driftSourceText(report)}</span> : null}
+                    {report.n_rows ? (
                       <span className="text-sm text-muted">
-                        <span className="fig">{drift.data.n_rows}</span> rows
+                        <span className="fig">{report.n_rows}</span> rows
                       </span>
                     ) : null}
                   </div>
                   <ul className="border-t-2 border-ink">
-                    {[...drift.data.features]
+                    {[...report.features]
                       .sort((a, b) => b.psi - a.psi)
                       .map((f) => (
                         <DriftRow key={f.feature} f={f} />

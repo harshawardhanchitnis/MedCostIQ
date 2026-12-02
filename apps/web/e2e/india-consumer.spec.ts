@@ -36,8 +36,18 @@ test.describe("India consumer journey (INR ₹)", () => {
     await expect(page.getByText(/caps PED waiting periods at 36 months/)).toBeVisible();
     const sim = page.getByTestId("room-rent-sim");
     await expect(sim).toBeVisible();
+    const simAnswers: Array<{ oop: number }> = [];
+    page.on("response", async (res) => {
+      if (res.url().includes("/plans/india/room-rent-sim") && res.ok()) simAnswers.push(await res.json());
+    });
     await sim.getByTestId("rr-room-DELUXE_SUITE").click();
     await expect(sim.getByTestId("rr-penalty")).not.toHaveText("₹0");
+    // the figures shown are the API's (the server is the source of truth, APP-05)
+    await expect(sim.getByTestId("rr-source")).toHaveAttribute("data-source", "server");
+    await expect.poll(() => simAnswers.length).toBeGreaterThan(0);
+    const oop = simAnswers[simAnswers.length - 1]!.oop;
+    const shown = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(oop);
+    await expect(sim.getByTestId("rr-oop")).toHaveText(shown);
     await page.getByTestId("optimize").click();
     await expect(page.getByTestId("plan-card").first()).toContainText("Sum Insured");
   });

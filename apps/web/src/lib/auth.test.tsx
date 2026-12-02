@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, getAccessToken, setAccessToken } from "./api/client";
-import { AuthProvider, roleAtLeast, useAuth } from "./auth";
+import { AuthProvider, SESSION_HINT_COOKIE, hasSessionHint, roleAtLeast, useAuth } from "./auth";
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -26,11 +26,34 @@ function Who() {
   );
 }
 
+function setHint() {
+  document.cookie = `${SESSION_HINT_COOKIE}=1; path=/`;
+}
+
 describe("AuthProvider", () => {
-  beforeEach(() => setAccessToken(null));
+  beforeEach(() => {
+    setAccessToken(null);
+    document.cookie = `${SESSION_HINT_COOKIE}=; Max-Age=0; path=/`;
+  });
   afterEach(() => vi.unstubAllGlobals());
 
+  it("does not call /auth/refresh for a visitor without a session", async () => {
+    const fetchMock = vi.fn(async () => json(401, { title: "Unauthorized", status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <AuthProvider>
+        <Who />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("anonymous"));
+    expect(fetchMock).not.toHaveBeenCalled();
+    // a protected call that gets 401 does not trigger a refresh round trip either
+    await expect(api("/scenarios")).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("restores the session from the refresh cookie on load", async () => {
+    setHint();
     const fetchMock = vi.fn(async (url: string) => {
       if (url.endsWith("/auth/refresh")) return json(200, tokenBody("tok-1"));
       return json(404, {});
@@ -53,7 +76,8 @@ describe("AuthProvider", () => {
     expect(init.credentials).toBe("same-origin");
   });
 
-  it("falls back to anonymous when there is no valid refresh cookie", async () => {
+  it("falls back to anonymous when there is no valid refresh cookie, and drops the stale hint", async () => {
+    setHint();
     vi.stubGlobal("fetch", vi.fn(async () => json(401, { title: "Unauthorized", status: 401 })));
     render(
       <AuthProvider>
@@ -62,9 +86,11 @@ describe("AuthProvider", () => {
     );
     await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("anonymous"));
     expect(getAccessToken()).toBeNull();
+    expect(hasSessionHint()).toBe(false);
   });
 
   it("retries a request once with a refreshed token after a 401", async () => {
+    setHint();
     let refreshed = false;
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (url.endsWith("/auth/refresh")) {
