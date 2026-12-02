@@ -97,17 +97,10 @@ class HurdleRegressor(BaseEstimator, RegressorMixin):
         return self
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
-        if len(X) >= 256:  # large batches (SHAP coalitions, batch scoring): the two parts are independent and
-            # LightGBM releases the GIL while predicting, so run them side by side
-            from concurrent.futures import ThreadPoolExecutor
-
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                fp = pool.submit(self.clf_.predict_proba, X)
-                fs = pool.submit(self.reg_.predict, X)
-                p, sev = np.asarray(fp.result())[:, 1], np.asarray(fs.result())
-        else:
-            p, sev = np.asarray(self.clf_.predict_proba(X))[:, 1], np.asarray(self.reg_.predict(X))
-        return p * sev * self.sev_scale_
+        # Sequential on purpose: the API already predicts in worker threads, and starting more threads here (each
+        # running an OpenMP LightGBM predict) risks nested-parallelism deadlocks for a gain of a few milliseconds.
+        p = np.asarray(self.clf_.predict_proba(X))[:, 1]
+        return p * np.asarray(self.reg_.predict(X)) * self.sev_scale_
 
 
 class MedModel(BaseEstimator, RegressorMixin):

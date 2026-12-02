@@ -18,6 +18,7 @@ jobs:
   ml:
     name: ML lint, types, pipelines & model gates
     runs-on: ubuntu-latest
+    timeout-minutes: 30  # a hung test fails the job instead of running for hours
     defaults:
       run:
         working-directory: ml
@@ -50,6 +51,7 @@ jobs:
   api:
     name: API (ruff, mypy, pytest >= 85% coverage)
     runs-on: ubuntu-latest
+    timeout-minutes: 20  # a hung test fails the job instead of running for hours
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -68,6 +70,7 @@ jobs:
   api-postgres:
     name: API on PostgreSQL + Redis (alembic check, pytest -m postgres)
     runs-on: ubuntu-latest
+    timeout-minutes: 15  # a hung test fails the job instead of running for hours
     services:
       postgres:
         image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
@@ -105,6 +108,7 @@ jobs:
   web:
     name: Web (lint, typecheck, vitest, next build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15  # a hung test fails the job instead of running for hours
     defaults:
       run:
         working-directory: apps/web
@@ -130,6 +134,7 @@ jobs:
   security:
     name: Dependency audit
     runs-on: ubuntu-latest
+    timeout-minutes: 10  # a hung test fails the job instead of running for hours
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -147,6 +152,7 @@ jobs:
   docker:
     name: Docker compose boot + smoke
     runs-on: ubuntu-latest
+    timeout-minutes: 20  # a hung test fails the job instead of running for hours
     needs: [ml, api, web]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
