@@ -12,7 +12,7 @@
   "data_source": "MedCostIQ calibrated generator (pipelines.ingest_in_nss.generate)",
   "artifact_path": "IN_CLINICAL_NSS/tweedie_glm/model.joblib",
   "artifact_sha256": "55ac4c22bf43a484643343a8606ad47cb6908bac5cd6844474ce07c552d78027",
-  "shared_sha256": "36e29d28b30d21f0cb40f0059665bf235de2ae70ed14c984516e0338c5e3a555",
+  "shared_sha256": "22498f02f0a54eff2a8ffe9c60263360a0781181359f4bc386c9a0dfb8645b0e",
   "metrics": {
     "holdout": {
       "r2": -0.11675211472459313,
@@ -274,6 +274,35 @@
         "confidence_level": 0.9,
         "holdout_coverage": 0.9163,
         "median_width": 6194.31
+      },
+      "spenders": {
+        "levels": {
+          "p10": {
+            "target": 0.1,
+            "coverage": 0.0932,
+            "identified": true,
+            "tolerance": 0.05,
+            "status": "PASS"
+          },
+          "p50": {
+            "target": 0.5,
+            "coverage": 0.5268,
+            "identified": true,
+            "tolerance": 0.05,
+            "status": "PASS"
+          },
+          "p90": {
+            "target": 0.9,
+            "coverage": 0.9103,
+            "identified": true,
+            "tolerance": 0.05,
+            "status": "PASS"
+          }
+        },
+        "tolerance_rule": "max(0.05, 2.5 x binomial standard error)",
+        "interval_p10_p90": 0.8171,
+        "n": 1416,
+        "population": "holdout people with any spend"
       }
     },
     "consistency": {

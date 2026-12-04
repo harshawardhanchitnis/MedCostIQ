@@ -1,0 +1,7 @@
+{
+ "version_tag": "2026.12.02.46bb71c",
+ "notes": {
+  "IN_BENCHMARK_10F": "**Why the holdout (R² 0.655) is below cross-validation (0.792).** The published holdout is an unlucky draw, not a sign of overfitting: over 100 random 80/20 splits the same settings average R² 0.782 (5th to 95th percentile 0.662 to 0.888), and 4% of them score this low. Five of the 198 test people cause 54% of the squared error; without them R² is 0.830. Their premiums are far above what these inputs predict, so something not recorded in the data probably drives them. The target has only 24 distinct values, so each miss is a whole price step. (These settings were tuned on one of the splits, so the average is slightly optimistic.)",
+  "US_CLINICAL_MEPS": "**Effect of the old row-level split.** Earlier versions split by row, so 32% of test rows had the same person's other-year record in training. Measured on 10 splits with the champion's settings, identical test rows and equal training sizes, those records changed holdout R² by +0.0024 (± 0.0014 standard error, against a score of 0.127), MAE by -15 dollars (± 10) and Tweedie deviance by -0.62 (± 0.17, against 163.9; lower is better). So the old split did flatter the model, but only slightly: 0.4% on deviance. Every split now keeps a respondent's records together."
+ }
+}

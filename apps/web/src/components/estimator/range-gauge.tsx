@@ -22,11 +22,13 @@ export function RangeGauge({
   expected,
   market,
   zeroSpend,
+  spenders,
 }: {
   quantiles: Quantiles;
   expected: number;
   market: Market;
   zeroSpend?: number | null;
+  spenders?: { p10: number; p50: number; p90: number } | null;
 }) {
   const zeroInflated = zeroSpend !== null && zeroSpend !== undefined;
   const lower = zeroInflated ? 0 : quantiles.p10;
@@ -48,6 +50,14 @@ export function RangeGauge({
           There&apos;s a <span className="fig font-semibold text-ink">{formatPercent(zeroSpend, 0)}</span> chance of no medical
           spending this year. 9 in 10 people with this profile spend less than{" "}
           <span className="fig font-semibold text-ink">{full(quantiles.p90)}</span>.
+          {spenders ? (
+            <span data-testid="spender-range">
+              {" "}
+              Of those who do have spending, 8 in 10 spend between{" "}
+              <span className="fig font-semibold text-ink">{full(spenders.p10)}</span> and{" "}
+              <span className="fig font-semibold text-ink">{full(spenders.p90)}</span>.
+            </span>
+          ) : null}
         </p>
       ) : (
         <p className="text-[15px] text-ink-2">

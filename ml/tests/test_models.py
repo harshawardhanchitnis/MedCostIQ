@@ -231,6 +231,14 @@ def test_every_metric_has_an_interval_and_nested_cv(registry):
 
 
 # ------------------------------------------------------------------------------------------- ML-05 bands
+@pytest.mark.parametrize("mode", ["US_CLINICAL_MEPS", "IN_CLINICAL_NSS"])
+def test_range_for_people_who_spend_covers_the_holdout(registry, mode):
+    cov = registry.champion(mode)["metrics"]["coverage"]["spenders"]
+    assert set(cov["levels"]) == {"p10", "p50", "p90"} and cov["n"] > 1000
+    assert all(v["status"] == "PASS" for v in cov["levels"].values()), cov["levels"]
+    assert 0.75 <= cov["interval_p10_p90"] <= 0.85
+
+
 @pytest.mark.parametrize("mode", MODES)
 def test_band_coverage_at_every_identified_level(registry, mode):
     cov = registry.champion(mode)["metrics"]["coverage"]
@@ -292,6 +300,10 @@ def test_prediction_contract_and_shap(registry, mode):
         assert q["p10"] <= q["p50"] <= q["p80"] <= q["p90"]
         assert out["risk_tier"] in ("LOW", "MODERATE", "HIGH", "CATASTROPHIC")
         assert (out["zero_spend_probability"] is not None) == spec.zero_inflated
+        assert (out["spender_quantiles"] is not None) == spec.zero_inflated
+        if spec.zero_inflated:  # people who spend anything: a real low end, unlike the P10 of everyone
+            sq = out["spender_quantiles"]
+            assert 0 < sq["p10"] <= sq["p50"] <= sq["p90"]
         shap = out["shap"]
         assert shap["method"] == "permutation_shap_estimate"
         assert abs(shap["base_value"] / ref_mean - 1) < 0.02, (shap["base_value"], ref_mean)

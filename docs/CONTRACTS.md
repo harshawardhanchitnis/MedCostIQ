@@ -44,6 +44,7 @@ with their defaults. Loading an artefact whose SHA-256 is missing or different r
   "expected_cost": 12450.12,
   "quantiles": {"p10": 0.0, "p50": 4120.5, "p80": 13400.0, "p90": 24100.0},
   "zero_spend_probability": 0.11,
+  "spender_quantiles": {"p10": 310.0, "p50": 5200.4, "p90": 27900.0},
   "estimate_outside_band": false,
   "risk_tier": "LOW | MODERATE | HIGH | CATASTROPHIC",
   "risk_tier_basis": "predicted_cost_distribution",
@@ -60,7 +61,8 @@ with their defaults. Loading an artefact whose SHA-256 is missing or different r
 ```
 
 * `service_breakdown` is `[]` for the benchmark modes (`US_BENCHMARK_6F`, `IN_BENCHMARK_10F`).
-* `zero_spend_probability` is the calibrated chance of no spend for the zero-inflated suites (`null` otherwise).
+* `zero_spend_probability` is the calibrated chance of no spend for the zero-inflated suites (`null` otherwise), and
+  `spender_quantiles` the range for people with this profile who do spend.
   There P10 is zero for most people, so the UI shows this instead of a P10.
 * For the benchmark suites P10/P90 are widened to contain `expected_cost`. For zero-inflated suites the mean can
   exceed P90; `estimate_outside_band` flags it.

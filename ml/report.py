@@ -13,6 +13,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 REG = ROOT / "ml" / "artifacts" / "registry.json"
 OUT = ROOT / "docs" / "BENCHMARKS.md"
+NOTES = Path(__file__).resolve().parent / "evaluation_notes.json"  # written by evaluation_notes.py
 LOWER_IS_BETTER = {"mae", "rmse", "tweedie_deviance"}
 
 
@@ -147,6 +148,11 @@ def suite_section(rows: list[dict[str, Any]]) -> list[str]:
     out.append(f"Typical-year error: MAE of the champion's P50 band {money(med['p50_band_mae'], cur)} vs "
                f"{money(med['constant_median_mae'], cur)} for a constant median. (The headline estimate is a mean, "
                "which a median predictor beats on MAE for zero-inflated spend.)")
+    if cov.get("spenders"):
+        sp = cov["spenders"]
+        out.append(f"Range for people who spend anything (n={sp['n']:,}): " + "; ".join(
+            f"{k.upper()} {v['coverage']:.3f} (target {v['target']:.2f}, {v['status']})" for k, v in sp["levels"].items())
+            + f"; inside their own P10–P90 {sp['interval_p10_p90']:.3f}.")
     cons = champ["metrics"]["consistency"]["holdout"]
     out += [f"Estimate vs own band (holdout): above P90 {cons['above_p90']:.3f}, above P80 {cons['above_p80']:.3f}, "
             f"below P10 {cons['below_p10']:.3f}.", ""]
@@ -170,6 +176,9 @@ def suite_section(rows: list[dict[str, Any]]) -> list[str]:
         out += [f"Holdout predictions are committed at `ml/artifacts/{hp['path']}` (sha256 `{hp['sha256'][:12]}…`), "
                 "so these holdout figures can be recomputed without the full MEPS files "
                 "(`python ml/reproduce_meps_metrics.py`).", ""]
+    notes = json.loads(NOTES.read_text(encoding="utf-8")) if NOTES.exists() else {}
+    if notes.get("version_tag") == champ["version_tag"] and champ["mode"] in notes["notes"]:
+        out += [notes["notes"][champ["mode"]] + " Measured by `python ml/evaluation_notes.py`.", ""]
     return out
 
 

@@ -12,7 +12,7 @@
   "data_source": "AHRQ MEPS HC-243 (FY2022) + HC-251 (FY2023) Full-Year Consolidated PUFs",
   "artifact_path": "US_CLINICAL_MEPS/lightgbm/model.joblib",
   "artifact_sha256": "11cf8d4a5632730ee0b40eb4b52a65a3b8869cc83105797acf493e663c38ec9d",
-  "shared_sha256": "0dde7b24f08fd20fd8624c7bf8bd04f627ab0a2e0190979d495681ea9a640cf9",
+  "shared_sha256": "96bc51e69f239449630a78c6ad6b7e2a9d8cb00693020fc0589cf9398dc4122b",
   "metrics": {
     "holdout": {
       "r2": 0.15963425401743425,
@@ -287,6 +287,35 @@
         "confidence_level": 0.9,
         "holdout_coverage": 0.9038,
         "median_width": 23169.84
+      },
+      "spenders": {
+        "levels": {
+          "p10": {
+            "target": 0.1,
+            "coverage": 0.0973,
+            "identified": true,
+            "tolerance": 0.05,
+            "status": "PASS"
+          },
+          "p50": {
+            "target": 0.5,
+            "coverage": 0.5047,
+            "identified": true,
+            "tolerance": 0.05,
+            "status": "PASS"
+          },
+          "p90": {
+            "target": 0.9,
+            "coverage": 0.9014,
+            "identified": true,
+            "tolerance": 0.05,
+            "status": "PASS"
+          }
+        },
+        "tolerance_rule": "max(0.05, 2.5 x binomial standard error)",
+        "interval_p10_p90": 0.8042,
+        "n": 6929,
+        "population": "holdout people with any spend"
       }
     },
     "consistency": {
