@@ -815,14 +815,29 @@ async def test_concurrent_promotions_give_one_winner_never_500(app: Any) -> None
         admin = await login(client, "admin@medcostiq.dev")
         v = await _versions(client, admin, "US_CLINICAL_MEPS")
         body = {"force": True, "reason": "concurrency regression test"}
-        a, b = await asyncio.gather(
+        both = asyncio.gather(
             client.post(f"/api/v1/models/{v['fake_glm']['id']}/promote", headers=admin, json=body),
             client.post(f"/api/v1/models/{v['fake_linear']['id']}/promote", headers=admin, json=body))
-        # Overlapping promotions must never 500 or leave two champions. When one request finishes before the other
-        # starts (SQLite has no row locks), both succeeding one after the other is correct too.
-        codes = sorted([a.status_code, b.status_code])
-        allowed = [[200, 409]] if app.state.engine.dialect.name == "postgresql" else [[200, 200], [200, 409]]
-        assert codes in allowed, (a.text, b.text)
+        if app.state.engine.dialect.name == "postgresql":
+            # Force a real race: hold the champion's row lock until both requests are queued behind it.
+            async with app.state.sessionmaker() as holder:
+                await holder.execute(text("SELECT id FROM model_versions WHERE mode = 'US_CLINICAL_MEPS' "
+                                          "AND status = 'CHAMPION' FOR UPDATE"))
+                waiting = text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                               "AND wait_event_type = 'Lock'")
+                for _ in range(200):
+                    async with app.state.engine.connect() as probe:
+                        if (await probe.execute(waiting)).scalar_one() == 2:
+                            break
+                    await asyncio.sleep(0.05)
+                else:
+                    pytest.fail("the two promotions never waited for the champion's row lock")
+                await holder.rollback()
+            allowed = [[200, 409]]
+        else:  # SQLite has no row locks: one may finish before the other starts, and then both succeed correctly
+            allowed = [[200, 200], [200, 409]]
+        a, b = await both
+        assert sorted([a.status_code, b.status_code]) in allowed, (a.text, b.text)
         after = await _versions(client, admin, "US_CLINICAL_MEPS")
         assert sum(x["status"] == "CHAMPION" for x in after.values()) == 1
 
