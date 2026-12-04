@@ -1,7 +1,8 @@
 # Legacy Archive — Audit Notes
 
-The four files in this folder are the original repository contents, kept **byte-for-byte** as committed upstream
-(`git show HEAD:<file>` SHA-256 matches; `.gitattributes` marks `legacy/** -text` so line endings never change).
+The four files in this folder are the original repository contents, kept **byte-for-byte** as committed upstream,
+except that a personal Colab link was removed from the `.py` export on 2026-12-04 (line 7; no code changed).
+`.gitattributes` marks `legacy/** -text` so line endings never change.
 They are kept to show provenance and to anchor the before/after ML benchmark. **They are not used at runtime.**
 
 | File | SHA-256 (first 16) | Notes |
@@ -9,7 +10,7 @@ They are kept to show provenance and to anchor the before/after ML benchmark. **
 | `README.md` | `75ee79782ee06b81` | 116 lines; some metrics and the sample-prediction region disagree with the notebook outputs (see below) |
 | `insurance.csv` | `388eff679557d08a` | 1,338 rows × 7 cols; 1 exact duplicate (CSV lines 197 & 583) |
 | `PROJECT_MEDICAL_INSURANCE_COST_PREDICTION.ipynb` | `748a04f0fb5defc0` | 61 cells (26 code, 35 markdown), executed out of order (`execution_count` 184–209) |
-| `project_medical_insurance_cost_prediction.py` | `5556091b6082b6dc` | Colab export; contains a personal Colab Drive URL on line 7 (left untouched here, never copied into new code) |
+| `project_medical_insurance_cost_prediction.py` | `f455c62162aa9c6e` | Colab export; the personal Colab link on line 7 has been removed |
 
 ## Verified defects (why the code was rebuilt instead of refactored)
 1. `ModuleNotFoundError: seaborn`: there is no dependency manifest.
