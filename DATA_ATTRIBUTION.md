@@ -90,6 +90,21 @@ Raw downloads live in `data/raw/` (git-ignored). Every processed or fixture parq
   60-month moratorium; the Arogya Sanjeevani standard-product structure; and the GST exemption for individual
   health policies from 22 September 2025. They are **not live insurer quotes**.
 
+### Proposed real data for the India clinical model (not implemented)
+The best candidate to replace the synthetic IN-1 data is the **NSS 80th Round, Household Social Consumption: Health
+(January to December 2025)**, published by MoSPI: `https://microdata.gov.in/NADA/index.php/catalog/290`.
+* Content: 139,732 households (about 651,700 people, going by the file sizes). Medical spending is recorded per hospital stay (file `hhscsL4`) and per
+  illness (`hhscsL5`), each linked to the person, so a yearly total per person can be added up.
+* Access: free for non-commercial use, after registering on the portal and signing its undertaking. Commercial use needs
+  a proposal and a fee.
+* Terms (Revised Guidelines for Statistical Data Dissemination, Gazette of India, notified 27 April 2026): this is
+  **registered-access, not openly licensed** data. It may not be shared without MoSPI's approval, nobody may be
+  re-identified, and publications must cite the source.
+* Consequence for this repository: neither the raw data nor any sample of it could be committed. The model files include a
+  500-row reference sample today, which would have to be replaced by synthetic rows first.
+
+A short search found no openly licensed Indian data set with person-level health spending.
+
 ### Supplemental references (documentation only, not ingested)
 * IIPS **LASI Wave 1** (`https://iipsindia.ac.in/content/lasi-data`): chronic morbidity and OOP spending, age 45+.
 * **NFHS-5** (`https://rchiips.org/nfhs/`, DHS Program): district-level diabetes and hypertension prevalence.
