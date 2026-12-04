@@ -2,7 +2,7 @@
 
 **Medical-cost estimates and health-plan comparison for two markets: 🇺🇸 USA (USD) and 🇮🇳 India (INR).**
 
-MedCostIQ grew out of a single-notebook college project (`legacy/`, kept byte-for-byte) into a full-stack,
+MedCostIQ grew out of a single-notebook college project (kept in `legacy/`) into a full-stack,
 open-source platform. It estimates annual medical spend with a likely range and a per-feature explanation in
 currency, then prices that risk against real health-plan mechanics in each country:
 
@@ -163,7 +163,7 @@ apps/web/        Next.js 15 App Router + Tailwind v4 + Radix primitives + Vitest
 ml/              medcostiq_ml library, pipelines/ (ETL), train.py, report.py, reproduction scripts, tests/, artifacts/
 data/fixtures/   committed offline samples (+ *.provenance.json sidecars); data/raw & data/processed are git-ignored
 infra/           Prometheus config      docs/   architecture, methodology, contracts, benchmarks
-legacy/          the original 4 files, untouched, plus AUDIT_NOTES.md
+legacy/          the original 4 files (one personal link removed), plus AUDIT_NOTES.md
 ```
 
 ## Local development (without Docker)
