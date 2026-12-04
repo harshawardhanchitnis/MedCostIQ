@@ -97,8 +97,8 @@ class HurdleRegressor(BaseEstimator, RegressorMixin):
         return self
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
-        # Sequential on purpose: the API already predicts in worker threads, and starting more threads here (each
-        # running an OpenMP LightGBM predict) risks nested-parallelism deadlocks for a gain of a few milliseconds.
+        # Sequential on purpose: the API already predicts in worker threads, so extra threads here would add
+        # complexity for a gain of a few milliseconds.
         p = np.asarray(self.clf_.predict_proba(X))[:, 1]
         return p * np.asarray(self.reg_.predict(X)) * self.sev_scale_
 

@@ -51,6 +51,8 @@ log = structlog.get_logger("medcostiq.batch")
 MULTIPART_OVERHEAD = 64 * 1024
 # SSE progress streams (settings with these names override the defaults)
 SSE_POLL_SECONDS = 0.5
+#: Longest a progress stream waits for one status read before skipping that tick.
+SSE_DB_READ_SECONDS = 10
 DEFAULT_SSE_MAX_SECONDS = 120
 DEFAULT_SSE_MAX_STREAMS_PER_USER = 4
 MAINTENANCE_EVERY_SECONDS = 900
@@ -254,13 +256,17 @@ async def _job_snapshot(request: Request, job_id: uuid.UUID) -> str | None:
     payload: str | None = await request.app.state.redis.get(progress_key(job_id))
     if payload is not None:
         return payload
-    try:
-        async with request.app.state.sessionmaker() as s:
-            j = await s.get(BatchJob, job_id)
-    except PoolTimeoutError:  # pool exhausted: skip this tick rather than fail the stream
-        return None
-    return json.dumps({"id": str(job_id), "status": j.status if j else "FAILED",
-                       "processed_rows": j.processed_rows if j else 0, "total_rows": j.total_rows if j else 0})
+    # A client that disconnects cancels its stream. Shield the read so that never cuts a query off half-way: on SQLite
+    # it left a task waiting on an exited worker thread (hanging shutdown), and it costs any database a connection.
+    with anyio.move_on_after(SSE_DB_READ_SECONDS, shield=True):
+        try:
+            async with request.app.state.sessionmaker() as s:
+                j = await s.get(BatchJob, job_id)
+        except PoolTimeoutError:  # pool exhausted: skip this tick rather than fail the stream
+            return None
+        return json.dumps({"id": str(job_id), "status": j.status if j else "FAILED",
+                           "processed_rows": j.processed_rows if j else 0, "total_rows": j.total_rows if j else 0})
+    return None  # the database is too slow right now: skip this tick
 
 
 @router.get("/jobs/{job_id}/events")

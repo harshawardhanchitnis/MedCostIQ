@@ -21,7 +21,8 @@ import httpx
 import numpy as np
 import pandas as pd
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from conftest import login, make_settings
 from fakes import FakeRegistry, registry_rows
@@ -194,6 +195,29 @@ async def test_stream_is_bounded_and_ends_with_reconnect(app: Any, client: httpx
     r = await client.get(f"/api/v1/batch/jobs/{job.id}/events", headers=actuary)
     assert r.status_code == 200
     assert "event: reconnect" in r.text and "event: done" not in r.text
+
+
+async def test_client_disconnect_never_interrupts_a_database_read(app: Any, actuary: dict[str, str],
+                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    """Closing the page while the stream reads the database used to cancel the query half-way. On SQLite that left a
+    task waiting for a worker thread that had already exited, which hung event-loop shutdown (and CI) at random."""
+    job = await _insert_job(app)  # stays QUEUED, so every tick reads the database
+    stream = await open_stream(app, f"/api/v1/batch/jobs/{job.id}/events", actuary)
+    reading, real_get = asyncio.Event(), AsyncSession.get
+
+    async def slow_get(self: AsyncSession, *args: Any, **kwargs: Any) -> Any:
+        reading.set()
+        await self.execute(text("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 400000) "
+                                "SELECT count(*) FROM c"))
+        return await real_get(self, *args, **kwargs)
+
+    monkeypatch.setattr(AsyncSession, "get", slow_get)
+    await asyncio.wait_for(reading.wait(), 10)
+    await asyncio.sleep(0.02)  # the query is now running in the worker thread
+    await close_streams([stream])
+    await asyncio.sleep(0.5)
+    stuck = [t for t in asyncio.all_tasks() if "terminate" in getattr(t.get_coro(), "__name__", "")]
+    assert not stuck, stuck
 
 
 async def test_stream_rejects_query_string_token(client: httpx.AsyncClient, actuary: dict[str, str], app: Any) -> None:
