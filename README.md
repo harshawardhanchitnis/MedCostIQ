@@ -23,6 +23,7 @@ templates (NAIC vs IRDAI) and currency formatter. There is no `USD × 85` anywhe
 ## Quick start (one command)
 
 ```bash
+git clone https://github.com/harshawardhanchitnis/MedCostIQ.git && cd MedCostIQ
 cp .env.example .env          # optional, compose has development defaults
 docker compose up --build     # postgres:16, redis:7, migrate (one-shot), api, worker, web
 ```
@@ -67,7 +68,8 @@ Elsewhere demo seeding is off unless `SEED_DEMO_USERS=true` and a private `DEMO_
 Every estimate returns:
 
 * the expected (mean) cost and a likely range (P50/P80/P90). For the clinical suites, where many people spend
-  nothing, the low end is a calibrated **chance of no spend** instead of a P10 that would be zero for most people;
+  nothing, the low end is a calibrated **chance of no spend** instead of a P10 that would be zero for most people,
+  with the likely range for those who do spend;
 * a risk tier, placed against the distribution of *predicted* costs (below P50, P50–P80, P80–P95, above P95);
 * a service-line breakdown (clinical suites);
 * a **SHAP estimate in currency**: sampled permutation SHAP, each contribution with its standard error, adding up
@@ -164,6 +166,7 @@ apps/web/        Next.js 15 App Router + Tailwind v4 + Radix primitives + Vitest
 ml/              medcostiq_ml library, pipelines/ (ETL), train.py, report.py, reproduction scripts, tests/, artifacts/
 data/fixtures/   committed offline samples (+ *.provenance.json sidecars); data/raw & data/processed are git-ignored
 infra/           Prometheus config      docs/   architecture, methodology, contracts, benchmarks
+scripts/         smoke test, Python lock-file generator
 legacy/          the original 4 files (one personal link removed), plus AUDIT_NOTES.md
 ```
 
@@ -181,7 +184,7 @@ python -m pipelines.ingest_us_meps --source live
 python -m pipelines.ingest_us_cms  --source live         # needs data/raw/us_cms_2026_{plan,rate}/*.csv
 python -m pipelines.ingest_in_benchmark --input-csv <Medicalpremium.csv>
 python -m pipelines.ingest_in_nss --source fixtures      # or --source live --input-dir <MoSPI files>
-python train.py && python report.py                      # ~25 min on 22 cores; writes ml/artifacts + docs/BENCHMARKS.md
+python train.py && python evaluation_notes.py && python report.py   # ~35 min on 22 cores; writes ml/artifacts + docs/BENCHMARKS.md
 
 # API (SQLite + in-process batch by default)
 cd ../apps/api && alembic upgrade head && python -m medcostiq_api.seed && python -m medcostiq_api
