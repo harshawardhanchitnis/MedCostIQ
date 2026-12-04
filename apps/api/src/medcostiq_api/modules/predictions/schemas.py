@@ -38,6 +38,8 @@ class EstimateResponse(BaseModel):
     quantiles: dict[str, float]
     #: calibrated chance of no spend in the year (zero-inflated suites only; P10 is zero for most people there)
     zero_spend_probability: float | None = None
+    #: P10/P50/P90 for people with this profile who spend anything (zero-inflated suites)
+    spender_quantiles: dict[str, float] | None = None
     #: true when the expected cost lies outside the person's own P10-P90 band
     estimate_outside_band: bool = False
     #: where the expected cost sits among *predicted* costs for people in the training data

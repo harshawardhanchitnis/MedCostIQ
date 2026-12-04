@@ -87,7 +87,8 @@ Every holdout metric has a 95% interval from 400 bootstrap resamples of the hold
 3. **Zero-inflated suites** (MEPS ≈ 14% zero spend, NSS ≈ 41%): the 10th percentile is zero for most people, so
    P10 "coverage" just equals the zero share. It is reported as *not identified*, and the response carries a
    calibrated **chance of no spend** instead (LightGBM classifier + isotonic calibration on the calibration set,
-   checked on the holdout by decile).
+   checked on the holdout by decile). Beside it comes the P10/P50/P90 of people who *do* spend, from separate heads
+   fitted and calibrated only on people with some spend, where every level is meaningful and checked.
 4. **Symmetric suites** (both benchmarks): P10 and P90 are widened where needed so the band contains the model's
    own expected cost; the point estimate and its band never contradict each other there.
 5. For zero-inflated spend the mean can lie above P90 for some people (a small chance of a very expensive year).
@@ -144,7 +145,9 @@ sample is kept as a labelled demonstration.
 
 * Every model artefact and shared head is a joblib pickle, which runs code when loaded. Its SHA-256 is stored in
   `registry.json`, and the runtime refuses to load a file whose hash is missing or different
-  (`python ml/verify_artifacts.py` checks the whole set without unpickling; CI runs it).
+  (`python ml/verify_artifacts.py` checks the whole set without unpickling; CI runs it). All of them remain pickles:
+  LightGBM and XGBoost have their own safe file formats, but the scikit-learn pipelines, the calibration steps and the
+  wrappers around them do not. They stay in git so the app starts offline straight after cloning.
 * Every registry row records library versions, seeds, the training data file's SHA-256 and the git commit.
 * The three suites whose data is in the repository are recomputed from the committed models in the test suite.
   For `US_CLINICAL_MEPS` the holdout predictions (hashed respondent key, weight, actual, every model's prediction)

@@ -445,6 +445,18 @@ def _bands(heads: QuantileHeads, clip_to_estimate: bool, X: pd.DataFrame, expect
     return q
 
 
+def spender_range(mode: str, X_tr: pd.DataFrame, y_tr: np.ndarray, w_tr: np.ndarray | None, cal: np.ndarray,
+                  X_te: pd.DataFrame, y_te: np.ndarray) -> tuple[QuantileHeads, dict[str, Any]]:
+    """P10/P50/P90 of spend *for people who spend anything*, with its holdout coverage (zero-inflated suites, ML-05).
+
+    Fitted and calibrated like the main quantile heads, on the same rows, minus the people with no spend."""
+    fit, cal_pos, te_pos = ~cal & (y_tr > 0), cal & (y_tr > 0), y_te > 0
+    heads = QuantileHeads(mode, levels=(0.1, 0.5, 0.9)).fit(X_tr[fit], y_tr[fit], X_tr[cal_pos], y_tr[cal_pos],
+                                                            _sub(w_tr, np.where(fit)[0]))
+    coverage = coverage_report(y_te[te_pos], heads.predict(X_te[te_pos]), zero_inflated=False)
+    return heads, {**coverage, "n": int(te_pos.sum()), "population": "holdout people with any spend"}
+
+
 # ====================================================================================== main
 def train_suite(mode: str, args: argparse.Namespace, out_dir: Path) -> tuple[list[dict[str, Any]], str]:
     t0 = time.perf_counter()
@@ -538,10 +550,12 @@ def train_suite(mode: str, args: argparse.Namespace, out_dir: Path) -> tuple[lis
     qh = QuantileHeads(mode).fit(X_tr[~cal], y_tr[~cal], X_tr[cal], y_tr[cal], _sub(w_tr, np.where(~cal)[0]))
     zero_model = None
     p_zero_te = None
+    spender_heads, spender_cov = None, None
     if spec.zero_inflated:
         zero_model = ZeroSpendModel(mode).fit(X_tr[~cal], y_tr[~cal], X_tr[cal], y_tr[cal],
                                               _sub(w_tr, np.where(~cal)[0]))
         p_zero_te = zero_model.predict(X_te)
+        spender_heads, spender_cov = spender_range(mode, X_tr, y_tr, w_tr, cal, X_te, y_te)
     cqr = _mapie_cqr90(mode, X_tr[~cal], y_tr[~cal], X_tr[cal], y_tr[cal], X_te, y_te)
     service = None
     if data.lines is not None:
@@ -549,7 +563,7 @@ def train_suite(mode: str, args: argparse.Namespace, out_dir: Path) -> tuple[lis
         service = ServiceLineModel(mode, tuple(data.lines.columns)).fit(X_tr, lines_tr, w_tr)
     target_q = {f"p{int(q * 100)}": float(np.quantile(y_tr, q)) for q in (0.5, 0.8, 0.95)}
     reference_sample = X_tr.sample(n=min(500, len(X_tr)), random_state=6).reset_index(drop=True)
-    shared = {"quantiles": qh, "zero_model": zero_model, "service_lines": service,
+    shared = {"quantiles": qh, "zero_model": zero_model, "spender_quantiles": spender_heads, "service_lines": service,
               "reference_sample": reference_sample, "target_quantiles": target_q,
               "target_grid": np.quantile(y_tr, np.linspace(0, 1, 201)).tolist()}
     mdir = out_dir / mode
@@ -604,6 +618,7 @@ def train_suite(mode: str, args: argparse.Namespace, out_dir: Path) -> tuple[lis
         coverage["method"] = "one-sided split-conformal LightGBM quantile heads (log1p scores)" + (
             "; P10/P90 widened to contain this model's estimate" if clip else "")
         coverage["cqr90_mapie"] = cqr
+        coverage["spenders"] = spender_cov
         ref_pred = models[algo].predict(reference_sample)
         q_ref = _bands(qh, clip, reference_sample, ref_pred)
         consistency = {"holdout": consistency_report(r["pred"], q_te), "reference": consistency_report(ref_pred, q_ref)}

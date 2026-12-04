@@ -253,6 +253,8 @@ class ModelBundle:
                 rounded[kmax] = _r(rounded[kmax] + drift)
             breakdown = [{"key": k, "label": labels.get(k, k), "amount": rounded[k],
                           "share": round(float(shares[k]), 4)} for k in shares.index]
+        spenders = self.shared.get("spender_quantiles")
+        spender_q = None if spenders is None else {k: _r(v) for k, v in spenders.predict(X, M).iloc[0].items()}
         outside = bool(expected > q["p90"] + 0.005 or expected < q["p10"] - 0.005)
         result: dict[str, Any] = {
             "mode": self.spec.mode, "market": self.spec.market, "currency": self.spec.currency,
@@ -261,6 +263,7 @@ class ModelBundle:
             "expected_cost": _r(expected),
             "quantiles": quantiles,
             "zero_spend_probability": round(float(pz[0]), 4) if pz is not None else None,
+            "spender_quantiles": spender_q,
             "estimate_outside_band": outside,
             "risk_tier": risk_tier(expected, self.prediction_quantiles),
             "risk_tier_basis": "predicted_cost_distribution",

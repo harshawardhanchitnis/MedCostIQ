@@ -57,6 +57,7 @@ export function ResultPanel({ result, spec, actions }: { result: PredictionResul
             expected={result.expected_cost}
             market={market}
             zeroSpend={result.zero_spend_probability}
+            spenders={result.spender_quantiles}
           />
         </div>
         {result.estimate_outside_band ? (

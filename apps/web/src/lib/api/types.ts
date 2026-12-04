@@ -153,6 +153,8 @@ export interface PredictionResult {
   quantiles: Quantiles;
   /** calibrated chance of no spend in the year (zero-inflated suites only) */
   zero_spend_probability?: number | null;
+  /** Range for people with this profile who spend anything (zero-inflated suites). */
+  spender_quantiles?: { p10: number; p50: number; p90: number } | null;
   /** true when the expected (average) cost lies outside this person's own P10-P90 band */
   estimate_outside_band?: boolean;
   /** where the expected cost sits among predicted costs for people in the training data */
