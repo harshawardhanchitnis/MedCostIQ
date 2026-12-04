@@ -36,6 +36,26 @@ test("actuary sees model registry and governance console", async ({ page }) => {
   await expect(page.getByTestId("drift-overall")).toBeVisible();
 });
 
+test("actuary checks a finished pricing run for drift", async ({ page }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, "ACTUARY", "US");
+  await page.goto("/workbench/batch?market=US");
+  await page.getByTestId("file-input").setInputFiles(path.join(TEMPLATES, "sample_us_employer_census.csv"));
+  await page.getByTestId("batch-upload").click();
+  await expect(page.getByTestId("batch-status")).toHaveText("Completed", { timeout: 90_000 });
+
+  await page.goto("/workbench/governance?market=US");
+  await page.getByTestId("governance-model").click();
+  await page.getByRole("option", { name: /^Full health profile: .*\(champion\)$/ }).click();
+  await page.getByRole("radio", { name: "A pricing run" }).click();
+  await expect(page.getByTestId("run-drift")).toBeDisabled(); // a run has to be chosen first
+  await page.getByTestId("drift-batch-job").click();
+  await page.getByRole("option", { name: /sample_us_employer_census\.csv/ }).first().click();
+  await page.getByTestId("run-drift").click();
+  await expect(page.getByText("compared with a group pricing run")).toBeVisible();
+  await expect(page.getByTestId("drift-overall")).toBeVisible();
+});
+
 test("member is refused the workbench", async ({ page }) => {
   await loginAs(page, "MEMBER", "US");
   await page.goto("/workbench/batch?market=US");

@@ -12,6 +12,8 @@ from conftest import FIXTURES
 from medcostiq_api.modules.batch import analytics
 from medcostiq_api.modules.batch.processing import coerce_rows
 
+BOTH_DATABASES = True  # see conftest.pytest_generate_tests
+
 
 def csv_bytes(df: pd.DataFrame) -> bytes:
     return df.to_csv(index=False).encode()

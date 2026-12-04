@@ -619,6 +619,72 @@ async def test_pg_audit_trail_is_append_only_and_users_can_be_erased(pg_app: Any
             await s.rollback()
 
 
+def test_lock_file_covers_every_dependency_with_hashes() -> None:
+    """The image installs from requirements.lock only; regenerate it with scripts/lock_api_requirements.sh."""
+    import re
+
+    def norm(name: str) -> str:
+        return re.sub(r"[-_.]+", "-", name).lower()
+
+    lock = (REPO_ROOT / "apps/api/requirements.lock").read_text(encoding="utf-8")
+    entries: dict[str, list[Any]] = {}  # name -> [version, number of hashes]
+    for line in lock.splitlines():
+        if "==" in line and not line.startswith((" ", "#")):
+            name, version = line.split(" ")[0].split("==")
+            entries[norm(name)] = [version, 0]
+        elif line.strip().startswith("--hash=sha256:"):
+            entries[norm(name)][1] += 1
+    assert len(entries) > 50 and all(n > 0 for _, n in entries.values())
+    for line in (REPO_ROOT / "apps/api/constraints.txt").read_text(encoding="utf-8").splitlines():
+        if "==" in line and not line.startswith("#"):
+            name, version = line.split("==")
+            assert entries[norm(name)][0] == version.strip(), f"{name}: the lock is stale"
+    for project in ("apps/api", "ml"):
+        deps = tomllib.loads((REPO_ROOT / project / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+        missing = [d for d in deps if norm(re.match(r"[A-Za-z0-9_.-]+", d)[0]) not in entries]  # type: ignore[index]
+        assert not missing, f"not in the lock: {missing}"
+
+
+@postgres
+async def test_pg_app_role_works_but_cannot_touch_the_audit_trail(pg_url: str, tmp_path: Path, pg_redis: Any,
+                                                                   registry: Any) -> None:
+    import os
+
+    from sqlalchemy.exc import DBAPIError
+
+    from medcostiq_api.dbroles import ensure_app_role
+
+    role, password = f"mciq_app_{uuid.uuid4().hex[:8]}", "it's a \"quoted\" pass%word"
+    for _ in range(2):  # idempotent: it runs on every start
+        await ensure_app_role(pg_url, role, password)
+    from sqlalchemy.engine import make_url
+
+    app_url = make_url(pg_url).set(username=role, password=password).render_as_string(hide_password=False)
+    try:
+        s = make_settings(tmp_path, tmp_path / "unused.db", database_url=app_url, redis_required=True,
+                          redis_url=os.environ["TEST_REDIS_URL"])
+        app = create_app(s, registry=registry)
+        async with app.router.lifespan_context(app), httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            await login(client, "admin@medcostiq.dev")  # reads users, writes refresh tokens and an audit row
+        engine = create_engine(app_url)
+        for stmt in ("UPDATE audit_logs SET action = 'x'", "DELETE FROM audit_logs", "TRUNCATE audit_logs",
+                     "ALTER TABLE audit_logs DISABLE TRIGGER ALL", "DROP TRIGGER trg_audit_logs_immutable ON audit_logs",
+                     "DROP TABLE audit_logs", "UPDATE alembic_version SET version_num = 'x'", "CREATE TABLE t (i int)"):
+            with pytest.raises(DBAPIError, match="permission denied|must be owner"):
+                async with engine.begin() as conn:
+                    await conn.execute(text(stmt))
+        async with engine.connect() as conn:
+            assert (await conn.execute(text("SELECT count(*) FROM audit_logs"))).scalar_one() > 0
+        await engine.dispose()
+    finally:
+        owner = create_engine(pg_url)
+        async with owner.begin() as conn:
+            await conn.execute(text(f"DROP OWNED BY {role}"))
+            await conn.execute(text(f"DROP ROLE {role}"))
+        await owner.dispose()
+
+
 @postgres
 async def test_pg_refresh_rotation_grace_and_reuse(pg_app: Any, pg_client: httpx.AsyncClient) -> None:
     await pg_client.post("/api/v1/auth/login", json={"email": "member@medcostiq.dev", "password": PASSWORD})
