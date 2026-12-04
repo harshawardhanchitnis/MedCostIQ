@@ -17,15 +17,17 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Dependency layer (cached unless pyproject/constraints change). constraints.txt pins the direct runtime
-# dependencies exactly; it is not a hashed lock of the full transitive closure (see apps/api/constraints.txt).
-COPY apps/api/constraints.txt apps/api/constraints.txt
+# Dependency layer (cached unless the lock changes): every package is pinned and must match its recorded hash.
+COPY apps/api/requirements.lock apps/api/requirements.lock
+RUN pip install --require-hashes -r apps/api/requirements.lock
+
+# This repository's own packages. --no-deps / --no-build-isolation: nothing else may be downloaded here.
 COPY ml/pyproject.toml ml/pyproject.toml
 COPY ml/medcostiq_ml ml/medcostiq_ml
 COPY ml/pipelines ml/pipelines
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY apps/api/src apps/api/src
-RUN pip install -c apps/api/constraints.txt "pandera==0.36.0" -e ml -e apps/api
+RUN pip install --no-deps --no-build-isolation -e ml -e apps/api && pip check
 
 COPY apps/api/alembic apps/api/alembic
 COPY apps/api/alembic.ini apps/api/alembic.ini

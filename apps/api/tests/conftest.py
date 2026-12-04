@@ -53,8 +53,20 @@ def template_db(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return db
 
 
+def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    """Modules that set ``BOTH_DATABASES = True`` run on SQLite and, under ``pytest -m postgres``, on a real PostgreSQL
+    and Redis: row locks, connection pooling, the audit trigger and timezone handling differ between the two."""
+    if getattr(metafunc.module, "BOTH_DATABASES", False) and "settings" in metafunc.fixturenames:
+        metafunc.parametrize("settings", ["sqlite", pytest.param("postgres", marks=pytest.mark.postgres)], indirect=True)
+
+
 @pytest.fixture
-def settings(tmp_path: Path, template_db: Path) -> Settings:
+def settings(request: pytest.FixtureRequest, tmp_path: Path, template_db: Path) -> Settings:
+    if getattr(request, "param", "sqlite") == "postgres":
+        import os
+
+        return make_settings(tmp_path, tmp_path / "unused.db", database_url=request.getfixturevalue("pg_url"),
+                             redis_url=os.environ.get("TEST_REDIS_URL", "memory://"))
     db = tmp_path / "test.db"
     shutil.copy(template_db, db)
     return make_settings(tmp_path, db)
@@ -67,8 +79,12 @@ def registry() -> FakeRegistry:
 
 @pytest.fixture
 async def app(settings: Settings, registry: FakeRegistry) -> AsyncIterator[Any]:
-    application = create_app(settings, registry=registry, redis=fakeredis.FakeAsyncRedis(decode_responses=True))
+    real_redis = settings.database_url.startswith("postgresql")
+    application = create_app(settings, registry=registry,
+                             redis=None if real_redis else fakeredis.FakeAsyncRedis(decode_responses=True))
     async with application.router.lifespan_context(application):
+        if real_redis:
+            await application.state.redis.flushdb()
         yield application
 
 

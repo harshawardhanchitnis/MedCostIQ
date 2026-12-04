@@ -101,7 +101,7 @@ jobs:
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/postgres
         run: alembic upgrade head && alembic check
-      - name: Auth, audit trail and rate-limit tests on PostgreSQL + Redis
+      - name: Auth, audit trail, batch, governance and ARQ worker tests on PostgreSQL + Redis
         working-directory: apps/api
         run: pytest -m postgres -rs
 

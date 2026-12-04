@@ -29,6 +29,7 @@ fi
 case "$1" in
   init)
     alembic upgrade head
+    python -m medcostiq_api.dbroles   # the api/worker login (APP_DB_USER), which owns no tables
     exec python -m medcostiq_api.seed
     ;;
   api)

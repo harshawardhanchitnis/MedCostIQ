@@ -13,7 +13,9 @@ name: medcostiq
 
 x-api-env: &api-env
   ENVIRONMENT: ${ENVIRONMENT:-development}
-  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-medcostiq}:${POSTGRES_PASSWORD:-medcostiq-dev-only}@postgres:5432/${POSTGRES_DB:-medcostiq}
+  # The api and worker use a login that owns no tables, so they cannot switch off the audit log's protection.
+  # Only the one-shot migrate service connects as the owner; it also creates this login.
+  DATABASE_URL: postgresql+asyncpg://${APP_DB_USER:-medcostiq_app}:${APP_DB_PASSWORD:-medcostiq-app-dev-only}@postgres:5432/${POSTGRES_DB:-medcostiq}
   REDIS_URL: redis://redis:6379/0
   REDIS_REQUIRED: "true"
   BATCH_INLINE: "false"
@@ -72,7 +74,11 @@ services:
       dockerfile: apps/api/Dockerfile
     image: medcostiq-api:local
     command: ["init"]
-    environment: *api-env
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-medcostiq}:${POSTGRES_PASSWORD:-medcostiq-dev-only}@postgres:5432/${POSTGRES_DB:-medcostiq}
+      APP_DB_USER: ${APP_DB_USER:-medcostiq_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-medcostiq-app-dev-only}
     volumes:
       - apivar:/app/var
     depends_on:

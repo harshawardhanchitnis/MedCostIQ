@@ -7,6 +7,8 @@ from conftest import FIXTURES
 from medcostiq_api.modules.governance import drift
 from medcostiq_api.modules.governance.service import ae_status, overall
 
+BOTH_DATABASES = True  # see conftest.pytest_generate_tests
+
 
 async def _champion(client: httpx.AsyncClient, headers: dict[str, str], mode: str) -> dict:
     rows = (await client.get("/api/v1/models", headers=headers)).json()

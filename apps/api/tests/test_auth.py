@@ -1,43 +1,14 @@
 from __future__ import annotations
 
-import shutil
-from pathlib import Path
 from typing import Any
 
-import fakeredis
 import httpx
 import jwt
 import pytest
 
-from conftest import PASSWORD, login, make_settings
-from medcostiq_api.core.config import Settings
-from medcostiq_api.main import create_app
+from conftest import PASSWORD, login
 
-
-# Every test in this module runs on SQLite and, under ``pytest -m postgres`` (CI job api-postgres), on a real
-# PostgreSQL + Redis: row locks, the append-only audit trigger and timezone handling differ between the two.
-@pytest.fixture(params=["sqlite", pytest.param("postgres", marks=pytest.mark.postgres)])
-def settings(request: pytest.FixtureRequest, tmp_path: Path, template_db: Path) -> Settings:
-    if request.param == "postgres":
-        import os
-
-        url = request.getfixturevalue("pg_url")
-        return make_settings(tmp_path, tmp_path / "unused.db", database_url=url,
-                             redis_url=os.environ.get("TEST_REDIS_URL", "memory://"))
-    db = tmp_path / "test.db"
-    shutil.copy(template_db, db)
-    return make_settings(tmp_path, db)
-
-
-@pytest.fixture
-async def app(settings: Settings, registry: Any) -> Any:
-    real_redis = settings.database_url.startswith("postgresql")
-    application = create_app(settings, registry=registry,
-                             redis=None if real_redis else fakeredis.FakeAsyncRedis(decode_responses=True))
-    async with application.router.lifespan_context(application):
-        if real_redis:
-            await application.state.redis.flushdb()
-        yield application
+BOTH_DATABASES = True  # see conftest.pytest_generate_tests
 
 
 async def test_register_login_me_and_audit(client: httpx.AsyncClient, admin: dict[str, str]) -> None:

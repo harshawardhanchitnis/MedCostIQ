@@ -1,14 +1,9 @@
-"""Regression tests for the external review: batch, governance, copilot, models and scenarios.
-
-The PostgreSQL variant of the SSE pool test runs when ``MEDCOSTIQ_TEST_PG_URL`` points at a scratch database
-(for example ``postgresql+asyncpg://postgres:x@localhost:55433/postgres``); its tables are dropped and recreated.
-"""
+"""Regression tests for the external review: batch, governance, copilot, models and scenarios."""
 
 from __future__ import annotations
 
 import asyncio
 import io
-import os
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -16,7 +11,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import fakeredis
 import httpx
 import numpy as np
 import pandas as pd
@@ -24,15 +18,13 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from conftest import login, make_settings
-from fakes import FakeRegistry, registry_rows
+from conftest import login
 from medcostiq_api.core.config import Settings
 from medcostiq_api.db.models import AuditLog, BatchJob, User
-from medcostiq_api.main import create_app
 from medcostiq_api.modules.batch import analytics, processing
 from medcostiq_api.modules.batch import router as batch_router
 
-PG_URL = os.environ.get("MEDCOSTIQ_TEST_PG_URL")
+BOTH_DATABASES = True  # see conftest.pytest_generate_tests
 US_FIXTURE = Path(__file__).resolve().parents[3] / "data" / "fixtures" / "sample_us_employer_census.csv"
 
 
@@ -135,28 +127,7 @@ async def close_streams(handles: list[StreamHandle]) -> None:
     await asyncio.wait_for(asyncio.gather(*(h.task for h in handles), return_exceptions=True), 10)
 
 
-@pytest.fixture(params=["sqlite", pytest.param("postgresql", marks=pytest.mark.skipif(
-    not PG_URL, reason="set MEDCOSTIQ_TEST_PG_URL to run on PostgreSQL"))])
-async def pool_app(request: pytest.FixtureRequest, settings: Settings) -> AsyncIterator[Any]:
-    if request.param == "postgresql":
-        from medcostiq_api.core.database import create_engine
-        from medcostiq_api.db.models import Base
-        from medcostiq_api.seed import run_seed
-
-        settings = make_settings(Path(str(settings.storage_dir)).parent, Path("unused.db"), database_url=PG_URL)
-        engine = create_engine(settings.database_url)
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.drop_all)
-            await conn.run_sync(Base.metadata.create_all)
-        await engine.dispose()
-        await run_seed(settings, registry_rows=registry_rows())
-    app = create_app(settings, registry=FakeRegistry(), redis=fakeredis.FakeAsyncRedis(decode_responses=True))
-    async with app.router.lifespan_context(app):
-        yield app
-
-
-async def test_open_progress_streams_do_not_starve_the_pool(pool_app: Any) -> None:
-    app = pool_app
+async def test_open_progress_streams_do_not_starve_the_pool(app: Any) -> None:
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         hdr = await login(client, "actuary@medcostiq.dev")
@@ -839,8 +810,8 @@ async def test_fail_audit_and_excluded_versions_are_gated(app: Any, client: http
     assert (await _versions(client, admin, "IN_BENCHMARK_10F"))["fake_glm"]["champion_gate"]["status"] == "EXCLUDED"
 
 
-async def test_concurrent_promotions_give_one_winner_never_500(pool_app: Any) -> None:
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=pool_app), base_url="http://test") as client:
+async def test_concurrent_promotions_give_one_winner_never_500(app: Any) -> None:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         admin = await login(client, "admin@medcostiq.dev")
         v = await _versions(client, admin, "US_CLINICAL_MEPS")
         body = {"force": True, "reason": "concurrency regression test"}
@@ -850,7 +821,8 @@ async def test_concurrent_promotions_give_one_winner_never_500(pool_app: Any) ->
         # Overlapping promotions must never 500 or leave two champions. When one request finishes before the other
         # starts (SQLite has no row locks), both succeeding one after the other is correct too.
         codes = sorted([a.status_code, b.status_code])
-        assert codes in ([200, 200], [200, 409]), (a.text, b.text)
+        allowed = [[200, 409]] if app.state.engine.dialect.name == "postgresql" else [[200, 200], [200, 409]]
+        assert codes in allowed, (a.text, b.text)
         after = await _versions(client, admin, "US_CLINICAL_MEPS")
         assert sum(x["status"] == "CHAMPION" for x in after.values()) == 1
 
