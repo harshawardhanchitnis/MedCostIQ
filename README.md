@@ -108,15 +108,15 @@ own generator, so its figures show that the pipeline works, not how well anyone'
 
 | `US_BENCHMARK_6F` (268 holdout rows) | R² | MAE | RMSE |
 | --- | ---: | ---: | ---: |
-| Original notebook, as published (its own split): multiple linear regression | 0.7447 | $4,267 | $6,192 |
-| Original notebook, as published (its own split): random forest | 0.8380 | $2,771 | $4,933 |
-| The notebook's linear regression, refitted on this holdout | 0.7455 | $4,242 | $6,182 |
-| The notebook's random forest, refitted on this holdout | 0.8402 | $2,737 | $4,899 |
+| Original notebook, as published: multiple linear regression | 0.7447 | $4,267 | $6,192 |
+| Original notebook, as published: random forest | 0.8380 | $2,771 | $4,933 |
+| The notebook's linear regression, refitted without duplicate rows | 0.7455 | $4,242 | $6,182 |
+| The notebook's random forest, refitted without duplicate rows | 0.8402 | $2,737 | $4,899 |
 | **Champion: engineered Tweedie GLM** | **0.8754** [0.823–0.920] | **$2,295** | **$4,326** |
 | Constant median | −0.080 | $8,514 | $12,738 |
 
-The champion's nested-CV R² is 0.855 ± 0.025, its deviance skill 0.811 and its Gini 0.916. Re-running the original
-notebook on its own 1,338 rows and split reproduces its published linear-regression figures exactly (R² 0.7447).
+Every row is scored on the same 268 test rows the original notebook used. The champion's nested-CV R² is 0.855 ± 0.025,
+its deviance skill 0.811 and its Gini 0.916.
 
 | `IN_BENCHMARK_10F` (198 holdout rows) | R² | MAE | RMSE |
 | --- | ---: | ---: | ---: |
@@ -124,7 +124,8 @@ notebook on its own 1,338 rows and split reproduces its published linear-regress
 | **Champion: XGBoost** | **0.655** [0.440–0.820] | **₹1,710** | **₹3,696** |
 | Constant median | −0.042 | ₹4,939 | ₹6,424 |
 
-With only 198 holdout rows the interval is wide; nested cross-validation gives R² 0.792 ± 0.057.
+With only 198 holdout rows the interval is wide, and this holdout is an unlucky draw: nested cross-validation gives
+R² 0.792 ± 0.057, and [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) explains the gap.
 
 ## Data & provenance
 
@@ -192,14 +193,15 @@ cd ../web && npm install && npm run dev                   # http://localhost:300
 
 ## Tests & quality gates
 
-Verified on 2026-12-02 (Windows 11, Python 3.13, Node 22, Docker Desktop):
+Verified on 2026-12-04 (Windows 11, Python 3.13, Node 22, Docker Desktop):
 
 | Gate | Command | Result |
 | --- | --- | --- |
-| ETL contracts, model gates, review regression tests | `cd ml && pytest tests` · `ruff check .` · `mypy medcostiq_ml pipelines train.py` · `python verify_artifacts.py` | **86 passed** · clean · clean · 27 artefacts match their hashes |
-| API | `cd apps/api && pytest --cov=medcostiq_api` · `ruff check .` · `mypy src` | **324 passed**, 17 skipped (PostgreSQL-only, run in CI), **97% coverage** · clean · clean (63 files) |
-| Web | `npm run lint && npm run typecheck && npm run test && npm run build` | clean · **332 Vitest tests passed** · `next build` OK |
-| Browser E2E | `npx playwright test` (US and India consumer flows at desktop and mobile widths, actuary batch for both markets, admin, RBAC) | **26 / 26 passed** |
+| ETL contracts, model gates, review regression tests | `cd ml && pytest tests` · `ruff check .` · `mypy medcostiq_ml pipelines train.py` · `python verify_artifacts.py` | **88 passed** · clean · clean · 27 artefacts match their hashes |
+| API | `cd apps/api && pytest --cov=medcostiq_api` · `ruff check .` · `mypy src` | **326 passed**, **96% coverage** · clean · clean (64 files) |
+| API on PostgreSQL + Redis | `pytest -m postgres` with `TEST_POSTGRES_URL` and `TEST_REDIS_URL` set (CI runs it on every push) | **82 passed**, including a real ARQ worker |
+| Web | `npm run lint && npm run typecheck && npm run test && npm run build` | clean · **334 Vitest tests passed** · `next build` OK |
+| Browser E2E | `npx playwright test` (US and India consumer flows at desktop and mobile widths, actuary batch for both markets, drift checks, admin, RBAC) | **27 / 27 passed** |
 | Stack smoke | fresh `docker compose up --build -d --wait`, then `python scripts/smoke_test.py`; repeated on an upgraded existing database | all containers healthy, migrate exits 0 · **49 / 49 checks passed** (both) |
 | Dependency audit | `pip-audit` · `npm audit` | **0 known vulnerabilities** |
 | Latency | one estimate with SHAP on distinct inputs, so the explanation cache never helps | in-process p95 under 150 ms for every champion (gated in `ml/tests`); over HTTP in Docker, US clinical p50 57 ms, p95 66 ms |
@@ -214,9 +216,9 @@ RATE_LIMIT_AUTH_PER_MINUTE=200 RATE_LIMIT_DEFAULT_PER_MINUTE=2000 docker compose
 cd apps/web && npx playwright test
 ```
 
-CI (`.github/workflows/ci.yml`, actions pinned by commit SHA) runs these plus ruff/mypy on `ml/`, the artifact
-hash check, a quick fixture retrain compared with stored expectations, API tests against PostgreSQL, `pip-audit`,
-`npm audit` and a Docker Compose boot with the smoke test. CodeQL runs separately.
+CI (`.github/workflows/ci.yml`, actions pinned by commit SHA) runs these except the browser tests, plus ruff/mypy on
+`ml/`, the artifact hash check, a quick fixture retrain compared with stored expectations, API and worker tests against
+PostgreSQL and Redis, `pip-audit`, `npm audit` and a Docker Compose boot with the smoke test. CodeQL runs separately.
 
 ## Security & privacy
 
@@ -231,7 +233,8 @@ Batch uploads accept only `member_id`, `relationship` and the model's input colu
 Aadhaar, PAN, phone, e-mail, birth dates…) is rejected, or dropped under `PII_POLICY=strip`, and every row is
 screened for identifier patterns. The raw upload is never written to disk; member ids are stored as keyed
 pseudonyms, the stored census is deleted once scored, exports are deleted after 7 days, and owners can delete a job
-at any time. CSV exports are protected against spreadsheet formula injection, and audit logs are append-only. This
+at any time. CSV exports are protected against spreadsheet formula injection. Audit logs are append-only, and the app's
+database login cannot change that. The Docker image installs only packages whose checksums match the lock file. This
 is data minimisation by design, not a claim of compliance with HIPAA, India's DPDP Act or any other law.
 
 ## How this was built and verified
@@ -243,8 +246,9 @@ notebook in `legacy/` is the author's own and is unchanged.
 Nothing here is taken on trust from the assistant:
 
 * **An independent review** of the whole repository found 56 issues (8 high, 20 medium, 28 low) across the models,
-  the benefit maths, security and the documents. Each one was checked against the code, then fixed and covered by
-  tests. The models were then retrained once and every published number regenerated.
+  the benefit maths, security and the documents. Each was checked against the code and fixed, apart from two steps left
+  out on purpose: the model files stay in the repository, so the app works offline, and the PM-JAY rates still come from
+  a published copy. The models were then retrained and every published number regenerated.
 * **Numbers are reproducible.** Three suites (both benchmarks and the synthetic India clinical suite) train only
   from files committed here, so `python ml/train.py` regenerates them anywhere; XGBoost can differ slightly across
   platforms. CI retrains them on every push in quick mode and compares the result with stored expectations. The
@@ -253,8 +257,8 @@ Nothing here is taken on trust from the assistant:
   `python ml/reproduce_meps_metrics.py` recomputes every MEPS holdout metric from the committed holdout-predictions
   file, and `python ml/verify_artifacts.py` checks every committed model against its recorded hash. Each registry
   row records library versions, seeds, data-file hashes and the git commit it was trained from.
-* **Automated gates** (above) run on every push: unit and integration tests, golden vectors for the benefit maths,
-  browser end-to-end tests, a full Docker boot with a smoke test, artifact hash checks, dependency audits and CodeQL.
+* **Automated gates** (above) run on every push: unit and integration tests, golden vectors for the benefit maths, a full
+  Docker boot with a smoke test, artifact hash checks, dependency audits and CodeQL. The browser tests are run by hand.
 * **Known limits** are stated where they apply: the India clinical model is illustrative; the real-NSS harmoniser is
   tested on a hand-made file in the documented layout, not on the restricted microdata; the PM-JAY rates come from
   a published copy of the NHA package master, cross-checked against a State Health Agency schedule, because the

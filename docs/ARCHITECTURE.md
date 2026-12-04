@@ -108,10 +108,11 @@ gross-up (18% GST plus corporate buffer and top-up pool). The CSV export is prot
 
 ## Deployment
 
-`docker compose up --build` starts `postgres:16`, `redis:7`, a one-shot `migrate` service (Alembic migrations, then
-the idempotent seed, then it exits), `api` (uvicorn) and `worker` (ARQ), which both wait for `migrate`, and `web`
+`docker compose up --build` starts `postgres:16`, `redis:7`, a one-shot `migrate` service (Alembic migrations, the app's
+database login, the idempotent seed, then it exits), `api` (uvicorn) and `worker` (ARQ), which both wait for `migrate`, and `web`
 (Next.js standalone). Profiles: `mlflow` and `observability` (Prometheus). Published ports listen on 127.0.0.1 only
-unless `BIND_ADDRESS` says otherwise. No signing key is committed: in development the entrypoint generates a random
+unless `BIND_ADDRESS` says otherwise. Only `migrate` connects to the database as its owner. The API and worker use a
+login that owns no tables, so they can add to the audit log but cannot change it or switch off its protection. No signing key is committed: in development the entrypoint generates a random
 JWT secret into the `apivar` volume on first boot.
 Champion artifacts (about 18 MB) are committed under `ml/artifacts/`, so the stack boots fully offline.
 `python ml/train.py` rebuilds them from official data, and `--source fixtures --quick` retrains from committed
