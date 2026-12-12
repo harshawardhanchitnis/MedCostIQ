@@ -157,7 +157,7 @@ def test_live_nss_harmoniser_on_a_hand_made_layout(tmp_path):
     pd.DataFrame({**key, "Person_Serial_No": [1, 2, 1], "Age": [44, 70, 30], "Sex": [1, 2, 1],
                   "Coverage_Under_Scheme": [1, 1, 1]}).to_csv(tmp_path / "Level04.csv", index=False)
     case_key = {"FSU_Serial_No": [1], "Hamlet_Group_Sub_Block_No": [1], "Second_Stage_Stratum_No": [1],
-                "Sample_Hhld_No": [1], "Person_Serial_No": [2]}
+                "Sample_Hhld_No": [1], "Person_Serial_No": [2], "Hospitalisation_Case_Srl_No": [1]}
     pd.DataFrame({**case_key, "Type_Of_Hospital": [2]}).to_csv(tmp_path / "Level06.csv", index=False)
     pd.DataFrame({**case_key, "Package_Component": [0], "Doctor_Surgeon_Fee": [3000], "Medicines": [2000],
                   "Diagnostic_Tests": [500], "Bed_Charges": [1500], "Other_Medical_Expenses": [0]}
@@ -176,4 +176,39 @@ def test_live_nss_harmoniser_on_a_hand_made_layout(tmp_path):
     outpatient = df[(df["age"] == 30)].iloc[0]
     assert outpatient["urban_rural"] == "URBAN" and not bool(outpatient["hospitalized"])
     assert outpatient["outpatient_exp"] == pytest.approx(150 * NSS_LIVE_MAPPING["annualise_op_factor"] * f)
+    assert patient["state"] == "MAHARASHTRA" and outpatient["state"] == "UTTAR_PRADESH"
     validate(df)
+
+
+def test_live_nss_harmoniser_counts_each_case_once(tmp_path):
+    """Re-check: Block 7 expenses were joined to Block 6 cases on the person key only, so a person with k
+    hospitalisations had every bill counted k times. Join on the case serial number instead."""
+    from pipelines import india_calibration as cal
+    from pipelines.ingest_in_nss import harmonise_live, nss_state, validate
+
+    hh = {"FSU_Serial_No": [1], "Hamlet_Group_Sub_Block_No": [1], "Second_Stage_Stratum_No": [1],
+          "Sample_Hhld_No": [1]}
+    pd.DataFrame({**hh, "Sector": [2], "State": [292], "Usual_Monthly_Consumer_Expenditure": [12000]}
+                 ).to_csv(tmp_path / "Level03.csv", index=False)
+    pd.DataFrame({k: v * 2 for k, v in hh.items()} | {"Person_Serial_No": [1, 2], "Age": [55, 20], "Sex": [2, 1],
+                                                      "Coverage_Under_Scheme": [1, 1]}
+                 ).to_csv(tmp_path / "Level04.csv", index=False)
+    three = {k: v * 3 for k, v in hh.items()} | {"Person_Serial_No": [1, 1, 1], "Hospitalisation_Case_Srl_No": [1, 2, 3]}
+    pd.DataFrame({**three, "Type_Of_Hospital": [1, 2, 2]}).to_csv(tmp_path / "Level06.csv", index=False)
+    pd.DataFrame({**three, "Package_Component": [0, 0, 0], "Doctor_Surgeon_Fee": [1000, 2000, 3000],
+                  "Medicines": [100, 200, 300], "Diagnostic_Tests": [10, 20, 30], "Bed_Charges": [0, 0, 0],
+                  "Other_Medical_Expenses": [0, 0, 0]}).to_csv(tmp_path / "Level07.csv", index=False)
+    pd.DataFrame({**hh, "Person_Serial_No": [2], "Total_Medical_Expenditure": [0]}).to_csv(tmp_path / "Level09.csv",
+                                                                                            index=False)
+    df = harmonise_live(tmp_path)
+    f = cal.INFLATION_FACTOR_2017_18_TO_2026
+    patient = df[df["age"] == 55].iloc[0]
+    assert patient["n_hospitalizations"] == 3
+    assert patient["hospital_bed_surgery_exp"] == pytest.approx(6000 * f)  # 9x before the fix (3 cases x 3 bills)
+    assert patient["medicines_exp"] == pytest.approx(600 * f)
+    assert patient["diagnostics_exp"] == pytest.approx(60 * f)
+    assert patient["state"] == "KARNATAKA"  # 3-digit NSS region 292 -> state 29
+    assert not bool(df[df["age"] == 20].iloc[0]["hospitalized"])
+    validate(df)
+    assert nss_state(36) == "TELANGANA" and nss_state(1) == "OTHER" and nss_state(None) == "OTHER"
+    assert nss_state("27") == "MAHARASHTRA" and nss_state(float("nan")) == "OTHER"

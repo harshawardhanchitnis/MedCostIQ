@@ -19,6 +19,7 @@ import pandas as pd
 from medcostiq_ml.engineering import engineer, inputs_frame
 from medcostiq_ml.explain import METHOD, permutation_shap, stratified_background
 from medcostiq_ml.features import ModeSpec, coerce_payload, get_spec
+from medcostiq_ml.modeling import shared_lgb_inputs
 
 log = logging.getLogger("medcostiq.ml.serving")
 
@@ -192,6 +193,10 @@ class ModelBundle:
         return None if zm is None else zm.predict(X, M)
 
     def predict_frame(self, df: pd.DataFrame, validate: bool = True) -> pd.DataFrame:
+        with shared_lgb_inputs():
+            return self._predict_frame(df, validate)
+
+    def _predict_frame(self, df: pd.DataFrame, validate: bool) -> pd.DataFrame:
         if validate:
             rows = [coerce_payload(self.spec, {k: v for k, v in r.items() if k in self.spec.feature_names}, strict=False)
                     for r in df.to_dict(orient="records")]
@@ -226,7 +231,8 @@ class ModelBundle:
             if hit is not None:
                 self._cache.move_to_end(key)
                 return copy.deepcopy(hit)
-        result = self._predict(clean, explain, n_perm)
+        with shared_lgb_inputs():
+            result = self._predict(clean, explain, n_perm)
         with self._cache_lock:
             self._cache[key] = copy.deepcopy(result)
             while len(self._cache) > EXPLAIN_CACHE_SIZE:

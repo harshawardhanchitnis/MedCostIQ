@@ -16,7 +16,8 @@ from pipelines._common import FIXTURES_DIR, PROVENANCE_VALUES, read_provenance
 
 
 def test_legacy_dedup_removes_exactly_one_row(tmp_path):
-    res = ingest_legacy.run()
+    res = ingest_legacy.run(output_dir=tmp_path)
+    assert res.output == tmp_path / "us_legacy_clean.parquet"
     df = pd.read_parquet(res.output)
     assert len(df) == 1337 and res.extra["duplicates_removed"] == 1
     LEGACY_SCHEMA.validate(df)
@@ -107,7 +108,7 @@ def test_provenance_sidecars_are_valid():
 
 def test_fixture_mode_is_fast(tmp_path):
     t0 = time.perf_counter()
-    ingest_legacy.run()
+    ingest_legacy.run(output_dir=tmp_path)
     ingest_us_meps.run(source="fixtures", output_dir=tmp_path)
     ingest_us_cms.run(source="fixtures", output_dir=tmp_path)
     ingest_in_benchmark.run(source="fixtures", output_dir=tmp_path)
