@@ -59,7 +59,11 @@ async def test_security_headers_request_id_and_problem_json(client: httpx.AsyncC
     body = nf.json()
     assert {"type", "title", "status", "detail", "instance"} <= set(body)
     docs = await client.get("/docs")
-    assert "cdn.jsdelivr.net" in docs.headers["content-security-policy"]
+    # parse the policy and compare whole source expressions (a substring test would also accept evil-cdn.jsdelivr.net)
+    directives = {name: sources for name, *sources in
+                  (d.split() for d in docs.headers["content-security-policy"].split(";") if d.strip())}
+    assert "https://cdn.jsdelivr.net" in directives["script-src"]
+    assert "https://cdn.jsdelivr.net" in directives["style-src"]
 
 
 async def test_cors_allowlist(client: httpx.AsyncClient) -> None:
