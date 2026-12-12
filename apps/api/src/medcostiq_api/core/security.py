@@ -118,6 +118,30 @@ def successor_refresh_token(settings: Settings, predecessor_raw: str, successor_
     return base64.urlsafe_b64encode(mac).rstrip(b"=").decode("ascii")
 
 
+def _login_device_mac(settings: Settings, email: str, device_id: str) -> str:
+    key = hashlib.sha256(b"medcostiq-login-device:" + settings.jwt_secret.get_secret_value().encode()).digest()
+    mac = hmac.new(key, email.strip().lower().encode("utf-8") + b":" + device_id.encode("ascii"), hashlib.sha256)
+    return base64.urlsafe_b64encode(mac.digest()[:18]).decode("ascii")
+
+
+def new_login_device_token(settings: Settings, email: str) -> str:
+    """A cookie value that marks this browser as one that has signed in to ``email`` before (OWASP "device
+    cookies"). It holds no secret about the account; only the server can mint one, and it is valid for that account
+    only."""
+    device_id = secrets.token_urlsafe(12)
+    return f"{device_id}.{_login_device_mac(settings, email, device_id)}"
+
+
+def login_device_id(settings: Settings, email: str, raw: str | None) -> str | None:
+    """The device id in ``raw`` if it is a genuine device cookie for ``email``, else None."""
+    if not raw or raw.count(".") != 1:
+        return None
+    device_id, mac = raw.split(".")
+    if not device_id.isascii() or not 8 <= len(device_id) <= 32:
+        return None
+    return device_id if hmac.compare_digest(mac, _login_device_mac(settings, email, device_id)) else None
+
+
 def _bearer(request: Request) -> str | None:
     auth = request.headers.get("authorization", "")
     if auth.lower().startswith("bearer "):

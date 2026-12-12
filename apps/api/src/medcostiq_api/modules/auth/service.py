@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import Request, Response
 from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -24,6 +25,8 @@ from ...core.security import (
     create_access_token,
     hash_password,
     hash_refresh_token,
+    login_device_id,
+    new_login_device_token,
     new_refresh_token,
     successor_refresh_token,
     validate_password_strength,
@@ -52,15 +55,24 @@ async def register(session: AsyncSession, request: Request, body: RegisterReques
     validate_password_strength(body.password, email)
     password_hash = await run_in_threadpool(hash_password, body.password)
     existing = (await session.execute(select(User.id).where(User.email == email))).scalar_one_or_none()
-    if existing is not None:
-        await record_audit(session, request, "auth.register_existing", actor_email=email, resource_type="user",
-                           resource_id=str(existing))
-        return
-    user = User(email=email, password_hash=password_hash, full_name=body.full_name, role="MEMBER",
-                preferred_market=body.preferred_market)
-    session.add(user)
-    await session.flush()
-    await record_audit(session, request, "auth.register", user=user, resource_type="user", resource_id=str(user.id))
+    if existing is None:
+        user = User(email=email, password_hash=password_hash, full_name=body.full_name, role="MEMBER",
+                    preferred_market=body.preferred_market)
+        session.add(user)
+        try:
+            await session.flush()
+        except IntegrityError:
+            # a concurrent registration of the same e-mail won the race: answer exactly as for an existing account
+            await session.rollback()
+            existing = (await session.execute(select(User.id).where(User.email == email))).scalar_one_or_none()
+            if existing is None:  # pragma: no cover - the constraint that failed was not the e-mail
+                raise
+        else:
+            await record_audit(session, request, "auth.register", user=user, resource_type="user",
+                               resource_id=str(user.id))
+            return
+    await record_audit(session, request, "auth.register_existing", actor_email=email, resource_type="user",
+                       resource_id=str(existing))
 
 
 async def authenticate(session: AsyncSession, email: str, password: str) -> User:
@@ -109,6 +121,14 @@ def set_refresh_cookie(response: Response, settings: Settings, raw: str) -> None
                         secure=settings.secure_cookies, samesite="lax", path="/")
 
 
+def set_login_device_cookie(response: Response, settings: Settings, value: str) -> None:
+    """Marks this browser as one that has signed in to the account, so strangers' failed guesses cannot lock it out.
+    Kept on sign-out on purpose: it proves no identity, it only gives this browser its own failure allowance."""
+    response.set_cookie(settings.login_device_cookie_name, value, max_age=settings.login_device_cookie_days * 86400,
+                        httponly=True, secure=settings.secure_cookies, samesite="strict",
+                        path=f"{settings.api_prefix}/auth")
+
+
 def clear_refresh_cookie(response: Response, settings: Settings) -> None:
     response.delete_cookie(settings.refresh_cookie_name, path=f"{settings.api_prefix}/auth",
                            httponly=True, samesite="lax", secure=settings.secure_cookies)
@@ -118,12 +138,14 @@ def clear_refresh_cookie(response: Response, settings: Settings) -> None:
 
 async def login(session: AsyncSession, settings: Settings, request: Request, response: Response,
                 email: str, password: str) -> TokenResponse:
-    attempt = await reserve_login_attempt(request, email)  # per-account throttle; failures keep their slot
+    attempt = await reserve_login_attempt(request, email)  # per-account, per-source throttle; failures keep their slot
     user = await authenticate(session, email, password)
-    await release_login_attempt(request, email, attempt)
+    await release_login_attempt(request, attempt)
     user.last_login_at = datetime.now(UTC)
     await record_audit(session, request, "auth.login", user=user, resource_type="user", resource_id=str(user.id),
                        commit=False)
+    if login_device_id(settings, user.email, request.cookies.get(settings.login_device_cookie_name)) is None:
+        set_login_device_cookie(response, settings, new_login_device_token(settings, user.email))
     return await issue_tokens(session, settings, request, response, user)
 
 
