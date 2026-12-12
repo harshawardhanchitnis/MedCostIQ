@@ -196,18 +196,19 @@ cd ../web && npm install && npm run dev                   # http://localhost:300
 
 ## Tests & quality gates
 
-Verified on 2026-12-04 (Windows 11, Python 3.13, Node 22, Docker Desktop):
+Verified on 2026-12-12 (Windows 11, Python 3.13, Node 22). Rows marked † need Docker and were last run on 2026-12-04;
+CI runs the first two of them on every push.
 
 | Gate | Command | Result |
 | --- | --- | --- |
-| ETL contracts, model gates, review regression tests | `cd ml && pytest tests` · `ruff check .` · `mypy medcostiq_ml pipelines train.py` · `python verify_artifacts.py` | **88 passed** · clean · clean · 27 artefacts match their hashes |
-| API | `cd apps/api && pytest --cov=medcostiq_api` · `ruff check .` · `mypy src` | **326 passed**, **96% coverage** · clean · clean (64 files) |
-| API on PostgreSQL + Redis | `pytest -m postgres` with `TEST_POSTGRES_URL` and `TEST_REDIS_URL` set (CI runs it on every push) | **82 passed**, including a real ARQ worker |
-| Web | `npm run lint && npm run typecheck && npm run test && npm run build` | clean · **334 Vitest tests passed** · `next build` OK |
-| Browser E2E | `npx playwright test` (US and India consumer flows at desktop and mobile widths, actuary batch for both markets, drift checks, admin, RBAC) | **27 / 27 passed** |
-| Stack smoke | fresh `docker compose up --build -d --wait`, then `python scripts/smoke_test.py`; repeated on an upgraded existing database | all containers healthy, migrate exits 0 · **49 / 49 checks passed** (both) |
+| ETL contracts, model gates, review regression tests | `cd ml && pytest tests` · `ruff check .` · `mypy medcostiq_ml pipelines train.py` · `python verify_artifacts.py` | **89 passed** · clean · clean · 27 artefacts match their hashes |
+| API | `cd apps/api && pytest --cov=medcostiq_api` · `ruff check .` · `mypy src` | **332 passed**, **96% coverage** · clean · clean (64 files) |
+| API on PostgreSQL + Redis † | `pytest -m postgres` with `TEST_POSTGRES_URL` and `TEST_REDIS_URL` set | **82 passed**, including a real ARQ worker |
+| Web | `npm run lint && npm run typecheck && npm run test && npm run build` | clean · **362 Vitest tests passed** · `next build` OK |
+| Browser E2E | `npx playwright test` (US and India consumer flows at desktop and mobile widths, actuary batch for both markets, drift checks, admin, RBAC, password change, deactivation, sign-in redirects) | **34 / 34 passed** |
+| Stack smoke † | fresh `docker compose up --build -d --wait`, then `python scripts/smoke_test.py`; repeated on an upgraded existing database | all containers healthy, migrate exits 0 · **49 / 49 checks passed** (both) |
 | Dependency audit | `pip-audit` · `npm audit` | **0 known vulnerabilities** |
-| Latency | one estimate with SHAP on distinct inputs, so the explanation cache never helps | in-process p95 under 150 ms for every champion (gated in `ml/tests`); over HTTP in Docker, US clinical p50 57 ms, p95 66 ms |
+| Latency | one estimate with SHAP on distinct inputs, so the explanation cache never helps | in-process p95 under 150 ms for every champion (gated in `ml/tests`); over HTTP in Docker †, US clinical p50 57 ms, p95 66 ms |
 
 ```bash
 cd ml && pytest tests && python verify_artifacts.py
@@ -219,18 +220,23 @@ RATE_LIMIT_AUTH_PER_MINUTE=200 RATE_LIMIT_DEFAULT_PER_MINUTE=2000 docker compose
 cd apps/web && npx playwright test
 ```
 
-CI (`.github/workflows/ci.yml`, actions pinned by commit SHA) runs these except the browser tests, plus ruff/mypy on
-`ml/`, the artifact hash check, a quick fixture retrain compared with stored expectations, API and worker tests against
-PostgreSQL and Redis, `pip-audit`, `npm audit` and a Docker Compose boot with the smoke test. CodeQL runs separately.
+CI (`.github/workflows/ci.yml`, actions pinned by commit SHA) runs all of these, plus ruff/mypy on `ml/`, the artifact
+hash check, a quick fixture retrain compared with stored expectations, API and worker tests against PostgreSQL and
+Redis, `pip-audit` (including the hashed API lock file), `npm audit`, and a Docker Compose boot followed by the smoke
+test and the Playwright browser tests. CodeQL runs separately, and Dependabot (`.github/dependabot.yml`) proposes
+monthly updates for the actions, npm packages and Docker base images, and security fixes for the Python packages.
 
 ## Security & privacy
 
 Argon2id password hashing · 15-min JWT access tokens · rotating HttpOnly SameSite=Lax refresh tokens, one live token
 per family, where a replay from another client revokes the family · password change revokes every session ·
-registration does not reveal whether an e-mail exists · per-account and per-address sign-in limits · RBAC (MEMBER /
-ACTUARY / ADMIN) with account deactivation · atomic Redis rate limits on every route, keyed on the client address
-taken from a fixed number of trusted proxy hops · nonce-based CSP, HSTS in production, `X-Frame-Options: DENY`,
-nosniff and Referrer-Policy · explicit CORS allowlist · RFC 7807 errors · structlog JSON logs with `X-Request-ID`.
+registration does not reveal whether an e-mail exists · failed sign-ins are limited per account and address, and per
+browser that has signed in before (a signed device cookie), so a stranger guessing passwords cannot lock the owner out ·
+after sign-in, a `next` link can only lead to a page of this site · RBAC (MEMBER / ACTUARY / ADMIN); admins deactivate
+and reactivate people on the admin page, and everyone can change their password on the account page · atomic Redis
+rate limits on every route, keyed on the client address taken from a fixed number of trusted proxy hops · nonce-based
+CSP, HSTS in production, `X-Frame-Options: DENY`, nosniff and Referrer-Policy · explicit CORS allowlist · RFC 7807
+errors · structlog JSON logs with `X-Request-ID`. To report a vulnerability, see [`SECURITY.md`](SECURITY.md).
 
 Batch uploads accept only `member_id`, `relationship` and the model's input columns. Any other column (names, SSN,
 Aadhaar, PAN, phone, e-mail, birth dates…) is rejected, or dropped under `PII_POLICY=strip`, and every row is
@@ -251,7 +257,9 @@ Nothing here is taken on trust from the assistant:
 * **An independent review** of the whole repository found 56 issues (8 high, 20 medium, 28 low) across the models,
   the benefit maths, security and the documents. Each was checked against the code and fixed, apart from two steps left
   out on purpose: the model files stay in the repository, so the app works offline, and the PM-JAY rates still come from
-  a published copy. The models were then retrained and every published number regenerated.
+  a published copy. The models were then retrained and every published number regenerated. A second pass over the
+  fixed code found some fixes incomplete (the sign-in lockout, an open redirect after sign-in, two rare 500 errors,
+  tests that rewrote a tracked file, the real-NSS join); those were fixed and given regression tests too.
 * **Numbers are reproducible.** Three suites (both benchmarks and the synthetic India clinical suite) train only
   from files committed here, so `python ml/train.py` regenerates them anywhere; XGBoost can differ slightly across
   platforms. CI retrains them on every push in quick mode and compares the result with stored expectations. The
@@ -261,7 +269,7 @@ Nothing here is taken on trust from the assistant:
   file, and `python ml/verify_artifacts.py` checks every committed model against its recorded hash. Each registry
   row records library versions, seeds, data-file hashes and the git commit it was trained from.
 * **Automated gates** (above) run on every push: unit and integration tests, golden vectors for the benefit maths, a full
-  Docker boot with a smoke test, artifact hash checks, dependency audits and CodeQL. The browser tests are run by hand.
+  Docker boot with a smoke test and the browser tests, artifact hash checks, dependency audits and CodeQL.
 * **Known limits** are stated where they apply: the India clinical model is illustrative; the real-NSS harmoniser is
   tested on a hand-made file in the documented layout, not on the restricted microdata; the PM-JAY rates come from
   a published copy of the NHA package master, cross-checked against a State Health Agency schedule, because the

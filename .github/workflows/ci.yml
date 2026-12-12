@@ -140,19 +140,23 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.13"
-      - run: pip install pip-audit && pip install -e ml -e apps/api
-      # the repo's own packages are editable installs and are skipped; --strict would turn that skip into a failure
+      - run: pip install pip-audit
+      # what the API/worker image installs: the hashed lock file, exactly as pinned (no resolution by pip)
+      - run: pip-audit --progress-spinner off --require-hashes --disable-pip -r apps/api/requirements.lock
+      - run: pip install -e ml -e apps/api
+      # the development environment too; the repo's own packages are editable installs and are skipped
       - run: pip-audit --progress-spinner off --skip-editable
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "22"
       - working-directory: apps/web
-        run: npm ci && npm audit --audit-level=high --omit=dev
+        # production dependencies: fail on anything moderate or worse; development tooling: fail on high or worse
+        run: npm ci && npm audit --audit-level=moderate --omit=dev && npm audit --audit-level=high
 
   docker:
     name: Docker compose boot + smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 20  # a hung test fails the job instead of running for hours
+    timeout-minutes: 35  # a hung test fails the job instead of running for hours
     needs: [ml, api, web]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -167,6 +171,30 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install httpx && python scripts/smoke_test.py
+      # Playwright signs in many times from one address: raise the limits for this run only
+      - run: docker compose up -d --wait --wait-timeout 120 api worker
+        env:
+          RATE_LIMIT_AUTH_PER_MINUTE: "200"
+          RATE_LIMIT_DEFAULT_PER_MINUTE: "2000"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Browser tests (Playwright, Chromium)
+        working-directory: apps/web
+        env:
+          CI: "true"
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7
       - if: failure()
         run: docker compose logs --no-color | tail -300
       - if: always()
