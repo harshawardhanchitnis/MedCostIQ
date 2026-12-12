@@ -5,12 +5,17 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
 import xgboost as xgb
+from lightgbm import basic as _lgb_basic
+from lightgbm import sklearn as _lgb_sklearn
 from sklearn.base import BaseEstimator, RegressorMixin
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
@@ -48,6 +53,70 @@ _LEGACY_ENC = {
     "smoker": {True: 0, False: 1},
     "region": {"southeast": 0, "southwest": 1, "northeast": 2, "northwest": 3},
 }
+
+
+# ------------------------------------------------------------------------------- shared LightGBM inputs
+#: Inside :func:`shared_lgb_inputs`, the LightGBM matrix built from each engineered frame, keyed by ``id(frame)``
+#: (the frame is held, so the id stays unique) together with the categorical layout it was built for.
+_LGB_INPUTS: ContextVar[dict[int, tuple[pd.DataFrame, Any, np.ndarray]] | None] = ContextVar("_LGB_INPUTS",
+                                                                                           default=None)
+
+
+@contextmanager
+def shared_lgb_inputs() -> Iterator[None]:
+    """Within this block, convert each engineered frame to LightGBM's matrix once and reuse it.
+
+    One estimate runs up to a dozen LightGBM models (hurdle parts, quantile heads, zero-spend and spender heads) on
+    the same frame, and LightGBM re-encodes a pandas frame on every call (about 6 ms each, most of the latency).
+    The conversion is LightGBM's own, with each model's stored category order, so predictions are bit-identical.
+    Scoped to one call: frames are not modified while it runs, and nothing outlives it.
+    """
+    token = _LGB_INPUTS.set({})
+    try:
+        yield
+    finally:
+        _LGB_INPUTS.reset(token)
+
+
+def _shared_matrix(est: Any, M: Any) -> np.ndarray | None:
+    cache = _LGB_INPUTS.get()
+    if cache is None or not isinstance(M, pd.DataFrame):
+        return None
+    layout = est.booster_.pandas_categorical
+    hit = cache.get(id(M))
+    if hit is None or hit[0] is not M or hit[1] != layout:
+        hit = (M, layout, _lgb_basic._data_from_pandas(M, "auto", "auto", layout)[0])
+        cache[id(M)] = hit
+    return hit[2]
+
+
+def _booster_predict(est: lgb.LGBMModel, arr: np.ndarray) -> np.ndarray:
+    """What ``LGBMModel.predict`` sends to the booster (prediction parameters, and ``n_jobs`` as the thread count),
+    minus the pandas conversion that ``arr`` already holds."""
+    params = est._process_params(stage="predict")
+    for alias in _lgb_sklearn._ConfigAliases.get_by_alias("data", "X", "raw_score", "start_iteration",
+                                                         "num_iteration", "pred_leaf", "pred_contrib"):
+        params.pop(alias, None)
+    params = _lgb_sklearn._choose_param_value("num_threads", params, est.n_jobs)
+    params["num_threads"] = est._process_n_jobs(params["num_threads"])
+    return np.asarray(est.booster_.predict(arr, raw_score=False, start_iteration=0, num_iteration=None,
+                                           validate_features=False, **params), dtype=float)
+
+
+def lgb_predict(est: lgb.LGBMRegressor, M: Any) -> np.ndarray:
+    """``est.predict(M)``, reusing the shared matrix inside :func:`shared_lgb_inputs`."""
+    arr = _shared_matrix(est, M)
+    return np.asarray(est.predict(M), dtype=float) if arr is None else _booster_predict(est, arr)
+
+
+def lgb_positive_proba(est: lgb.LGBMClassifier, M: Any) -> np.ndarray:
+    """``est.predict_proba(M)[:, 1]`` for a binary classifier, reusing the shared matrix when there is one."""
+    arr = _shared_matrix(est, M)
+    return np.asarray(est.predict_proba(M), dtype=float)[:, 1] if arr is None else _booster_predict(est, arr)
+
+
+def _predict_any(est: Any, M: Any) -> np.ndarray:
+    return lgb_predict(est, M) if isinstance(est, lgb.LGBMRegressor) else np.asarray(est.predict(M), dtype=float)
 
 
 def _legacy_matrix(X: pd.DataFrame) -> np.ndarray:
@@ -99,8 +168,7 @@ class HurdleRegressor(BaseEstimator, RegressorMixin):
     def predict(self, X: pd.DataFrame) -> np.ndarray:
         # Sequential on purpose: the API already predicts in worker threads, so extra threads here would add
         # complexity for a gain of a few milliseconds.
-        p = np.asarray(self.clf_.predict_proba(X))[:, 1]
-        return p * np.asarray(self.reg_.predict(X)) * self.sev_scale_
+        return lgb_positive_proba(self.clf_, X) * lgb_predict(self.reg_, X) * self.sev_scale_
 
 
 class MedModel(BaseEstimator, RegressorMixin):
@@ -182,12 +250,10 @@ class MedModel(BaseEstimator, RegressorMixin):
         """Predict from raw rows. ``M`` may pass ``engineer(spec, X)`` when the caller already has it."""
         if self.algorithm == "blend":
             M = engineer(get_spec(self.mode), X) if M is None else M  # engineer once, share across members
-            return np.mean([np.clip(np.asarray(m.est_.predict(M), dtype=float), 0.0, None)
-                            for m in self.members_.values()], axis=0)
+            return np.mean([np.clip(_predict_any(m.est_, M), 0.0, None) for m in self.members_.values()], axis=0)
         if M is None or self.algorithm in ("legacy_mlr", "legacy_rfr"):
             M = self._matrix(X)
-        pred = np.asarray(self.est_.predict(M), dtype=float)
-        return np.clip(pred, 0.0, None)
+        return np.clip(_predict_any(self.est_, M), 0.0, None)
 
     @property
     def display_name(self) -> str:
@@ -211,7 +277,7 @@ class QuantileHeads(BaseEstimator):
         self.params = params
 
     def _raw(self, M: pd.DataFrame) -> np.ndarray:
-        raw = np.column_stack([np.clip(self.models_[t].predict(M), 0, None) for t in self.levels])
+        raw = np.column_stack([np.clip(lgb_predict(self.models_[t], M), 0, None) for t in self.levels])
         return np.sort(raw, axis=1)
 
     def fit(self, X: pd.DataFrame, y: Any, X_cal: pd.DataFrame, y_cal: Any,
@@ -325,4 +391,4 @@ class ZeroSpendModel(BaseEstimator):
 
     def predict(self, X: pd.DataFrame, M: pd.DataFrame | None = None) -> np.ndarray:
         M = engineer(get_spec(self.mode), X) if M is None else M
-        return np.clip(self.iso_.predict(np.asarray(self.clf_.predict_proba(M))[:, 1]), 0.0, 1.0)
+        return np.clip(self.iso_.predict(lgb_positive_proba(self.clf_, M)), 0.0, 1.0)
