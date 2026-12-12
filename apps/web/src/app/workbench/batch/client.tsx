@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { AXIS_STROKE, AXIS_TICK, ChartLegend, ChartTooltipBox, GRID_STROKE } from "@/components/ui/chart";
 import { Figure, FigureRow, Label, Note, PageHeader, Section, Sheet, SheetHead, Tag, type TagTone } from "@/components/ui/primitives";
 import { Progress, Segmented, Select, Slider } from "@/components/ui/radix";
-import { downloadFile, fetchText, streamSSE } from "@/lib/api/client";
+import { apiPath, downloadFile, fetchText, streamSSE } from "@/lib/api/client";
 import { useBatchJob, useBatchJobs, useBatchLimits, useCreateBatchJob, useDeleteBatchJob, useStopLoss } from "@/lib/api/hooks";
 import type { BatchJob, CohortSummary, Market, ModeName } from "@/lib/api/types";
 import { formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/format";
@@ -269,7 +269,7 @@ function JobDetail({ jobId, market, onFinished, onDeleted }: { jobId: string; ma
     setStreamFailed(false);
     setCsv(null);
     followJobEvents(
-      `/batch/jobs/${jobId}/events`,
+      apiPath`/batch/jobs/${jobId}/events`,
       (e) => {
         try {
           const d = JSON.parse(e.data || "{}") as { processed_rows?: number; total_rows?: number; status?: string };
@@ -307,7 +307,7 @@ function JobDetail({ jobId, market, onFinished, onDeleted }: { jobId: string; ma
 
   useEffect(() => {
     if (!done || csv) return;
-    fetchText(`/batch/jobs/${jobId}/export.csv`)
+    fetchText(apiPath`/batch/jobs/${jobId}/export.csv`)
       .then((t) => setCsv(parseCsv(t)))
       .catch(() => setCsv({ header: [], rows: [] }));
   }, [done, csv, jobId]);
@@ -372,7 +372,7 @@ function JobDetail({ jobId, market, onFinished, onDeleted }: { jobId: string; ma
                 data-testid="batch-export"
                 onClick={() => {
                   setExportErr(null);
-                  downloadFile(`/batch/jobs/${jobId}/export.csv`, `medcostiq-${market}-batch-${jobId}.csv`).catch((e: Error) => setExportErr(e.message));
+                  downloadFile(apiPath`/batch/jobs/${jobId}/export.csv`, `medcostiq-${market}-batch-${jobId}.csv`).catch((e: Error) => setExportErr(e.message));
                 }}
               >
                 <Download /> Download CSV
@@ -512,7 +512,7 @@ export function BatchClient() {
                   data-testid="template-full"
                   onClick={() => {
                     setFileErr(null);
-                    downloadFile(`/batch/templates/${market}`, config.censusTemplate.split("/").pop() ?? "census.csv").catch((e: Error) => setFileErr(e.message));
+                    downloadFile(apiPath`/batch/templates/${market}`, config.censusTemplate.split("/").pop() ?? "census.csv").catch((e: Error) => setFileErr(e.message));
                   }}
                 >
                   <Download className="size-4" aria-hidden /> Sample census, 500 rows

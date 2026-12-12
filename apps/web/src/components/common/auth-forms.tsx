@@ -8,10 +8,11 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Note, Sheet } from "@/components/ui/primitives";
-import { usePublicConfig } from "@/lib/api/hooks";
+import { useChangePassword, usePublicConfig } from "@/lib/api/hooks";
 import type { DemoAccount, Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
 import { useMarket, withMarket } from "@/lib/market-context";
+import { safeNextPath } from "@/lib/utils";
 
 /** Role descriptions only. The demo accounts and their password come from GET /meta/config at runtime and only a
  * development API lists them, so neither is ever compiled into the bundle. */
@@ -26,25 +27,32 @@ const loginSchema = z.object({
   password: z.string().min(1, "Enter your password"),
 });
 
+/** The client-side half of the API's password rules (the API also rejects common and e-mail-based passwords). */
+const newPassword = z
+  .string()
+  .min(10, "Use at least 10 characters")
+  .max(128, "Use at most 128 characters")
+  .regex(/[A-Za-z]/, "Include at least one letter")
+  .regex(/\d/, "Include at least one number")
+  .refine((v) => new Set(v.toLowerCase()).size >= 6, "Use at least 6 different characters");
+
 const registerSchema = z
   .object({
     full_name: z.string().max(120).optional(),
     email: z.email("Enter an email address like name@example.com"),
-    password: z
-      .string()
-      .min(10, "Use at least 10 characters")
-      .regex(/[A-Za-z]/, "Include at least one letter")
-      .regex(/\d/, "Include at least one number")
-      .refine((v) => new Set(v.toLowerCase()).size >= 6, "Use at least 6 different characters"),
+    password: newPassword,
     confirm: z.string(),
   })
   .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "The two passwords don't match" });
 
+const changePasswordSchema = z
+  .object({ current: z.string().min(1, "Enter your current password"), password: newPassword, confirm: z.string() })
+  .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "The two passwords don't match" })
+  .refine((v) => v.password !== v.current, { path: ["password"], message: "Choose a password you haven't used here" });
+
 function nextPath(): string {
   if (typeof window === "undefined") return "/estimator";
-  const n = new URLSearchParams(window.location.search).get("next");
-  // Only allow same-site relative redirects.
-  return n && n.startsWith("/") && !n.startsWith("//") ? n : "/estimator";
+  return safeNextPath(new URLSearchParams(window.location.search).get("next"));
 }
 
 function AuthLayout({ title, intro, form, aside }: { title: string; intro: ReactNode; form: ReactNode; aside: ReactNode }) {
@@ -225,5 +233,49 @@ export function RegisterForm() {
       }
       aside={<DemoAccounts action="Use" onPick={() => router.push(withMarket("/login", market))} />}
     />
+  );
+}
+
+/** Change the signed-in user's password. The API signs out every session afterwards, this one included. */
+export function ChangePasswordForm({ onChanged }: { onChanged: () => void }) {
+  const change = useChangePassword();
+  const [error, setError] = useState<string | null>(null);
+  const form = useForm<z.infer<typeof changePasswordSchema>>({
+    resolver: zodResolver(changePasswordSchema),
+    defaultValues: { current: "", password: "", confirm: "" },
+  });
+  const err = form.formState.errors;
+  const submit = form.handleSubmit(async (v) => {
+    setError(null);
+    try {
+      await change.mutateAsync({ current_password: v.current, new_password: v.password });
+      form.reset();
+      onChanged();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  });
+  return (
+    <form onSubmit={submit} className="space-y-5" noValidate data-testid="change-password-form">
+      <Field label="Current password" htmlFor="cp-current" error={err.current?.message}>
+        <Input id="cp-current" type="password" autoComplete="current-password" aria-invalid={!!err.current} {...form.register("current")} />
+      </Field>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field label="New password" htmlFor="cp-new" error={err.password?.message} hint="10+ characters with letters and numbers; avoid common words and your e-mail">
+          <Input id="cp-new" type="password" autoComplete="new-password" aria-invalid={!!err.password} {...form.register("password")} />
+        </Field>
+        <Field label="Repeat new password" htmlFor="cp-confirm" error={err.confirm?.message}>
+          <Input id="cp-confirm" type="password" autoComplete="new-password" aria-invalid={!!err.confirm} {...form.register("confirm")} />
+        </Field>
+      </div>
+      {error ? (
+        <Note tone="bad" title="Couldn't change the password">
+          {error}
+        </Note>
+      ) : null}
+      <Button type="submit" size="lg" disabled={form.formState.isSubmitting} data-testid="change-password-submit">
+        {form.formState.isSubmitting ? "Changing password…" : "Change password"}
+      </Button>
+    </form>
   );
 }

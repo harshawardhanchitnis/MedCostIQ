@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label, Note, PageHeader, Section, Tag, type TagTone } from "@/components/ui/primitives";
 import { Segmented, Select } from "@/components/ui/radix";
 import { TBody, TD, TH, THead, TR, Table, TableWrap } from "@/components/ui/table";
-import { downloadFile } from "@/lib/api/client";
+import { apiPath, downloadFile } from "@/lib/api/client";
 import { useBatchJobs, useDrift, useFairness, useModels, useRunDrift } from "@/lib/api/hooks";
 import type { DriftFeature, DriftReport, FairnessRow, Market } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
@@ -193,7 +193,7 @@ export function GovernanceClient() {
               data-testid="governance-card"
               onClick={() => {
                 setPdfErr(null);
-                downloadFile(`/governance/fairness/${encodeURIComponent(modelId)}/card.pdf`, `${config.regulator}-governance-card.pdf`).catch((e: Error) => setPdfErr(e.message));
+                downloadFile(apiPath`/governance/fairness/${modelId}/card.pdf`, `${config.regulator}-governance-card.pdf`).catch((e: Error) => setPdfErr(e.message));
               }}
             >
               <FileBadge2 /> Download {config.governanceCard}

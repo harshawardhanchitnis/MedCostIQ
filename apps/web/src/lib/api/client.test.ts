@@ -1,15 +1,49 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildModeDefaults } from "@/test/helpers";
 import { buildSchema } from "@/components/estimator/mode-form";
 import { STATIC_MODES } from "../modes";
 import { parseCsv } from "../utils";
-import { buildUrl, parseSSEChunk, problemMessage } from "./client";
+import { apiPath, buildUrl, parseSSEChunk, problemMessage, rawFetch, setAccessToken } from "./client";
 
 describe("buildUrl", () => {
   it("prefixes the same-origin API base and drops empty params", () => {
     expect(buildUrl("/plans/search", { market: "IN", region: "ZONE_1", tier: undefined, q: "" })).toBe(
       "/api/v1/plans/search?market=IN&region=ZONE_1",
     );
+    expect(buildUrl("/api/v1/models")).toBe("/api/v1/models");
+    expect(buildUrl("/api/v1x")).toBe("/api/v1/api/v1x");
+  });
+
+  it.each(["https://evil.example/steal", "http://evil.example", "//evil.example/x", "/\\evil.example", "/\tx", "models"])(
+    "refuses %j, which is not a same-site API path",
+    (path) => {
+      expect(() => buildUrl(path)).toThrow(/non-API URL/);
+    },
+  );
+});
+
+describe("apiPath", () => {
+  it("percent-encodes every interpolated value", () => {
+    expect(apiPath`/scenarios/${"a/../../admin"}/report.pdf`).toBe("/scenarios/a%2F..%2F..%2Fadmin/report.pdf");
+    expect(apiPath`/batch/jobs/${"x?y=1#z"}`).toBe("/batch/jobs/x%3Fy%3D1%23z");
+    expect(apiPath`/batch/templates/${"IN"}`).toBe("/batch/templates/IN");
+  });
+});
+
+describe("rawFetch", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setAccessToken(null);
+  });
+
+  it("never sends the bearer token to another origin", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    setAccessToken("secret-access-token");
+    await expect(rawFetch("https://evil.example/collect")).rejects.toThrow(/non-API URL/);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await rawFetch("/models");
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/models", expect.objectContaining({ credentials: "same-origin" }));
   });
 });
 

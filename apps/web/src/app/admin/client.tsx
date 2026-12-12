@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input, PageHeader, Section, Tag } from "@/components/ui/primitives";
 import { Select, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/radix";
 import { TBody, TD, TH, THead, TR, Table, TableWrap } from "@/components/ui/table";
-import { useAdminUsers, useAuditLogs, useUpdateRole } from "@/lib/api/hooks";
-import type { Role } from "@/lib/api/types";
+import { useAdminUsers, useAuditLogs, useUpdateRole, useUpdateStatus } from "@/lib/api/hooks";
+import type { Role, User } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 
@@ -34,6 +34,46 @@ function SearchBox({ value, onChange, placeholder, label, testId }: { value: str
   );
 }
 
+/** Active/deactivated tag plus the switch. Deactivating signs the person out everywhere, so it asks once more. */
+function StatusCell({ user, isMe }: { user: User; isMe: boolean }) {
+  const update = useUpdateStatus();
+  const [confirming, setConfirming] = useState(false);
+  const active = user.is_active !== false;
+  const tag = <Tag tone={active ? "good" : "bad"}>{active ? "Active" : "Deactivated"}</Tag>;
+  if (isMe) return tag;
+  const label = user.email;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {tag}
+      {!active ? (
+        <Button size="sm" variant="secondary" disabled={update.isPending} onClick={() => update.mutate({ id: user.id, is_active: true })} aria-label={`Reactivate ${label}`}>
+          Reactivate
+        </Button>
+      ) : confirming ? (
+        <>
+          <Button
+            size="sm"
+            variant="danger"
+            disabled={update.isPending}
+            onClick={() => update.mutate({ id: user.id, is_active: false }, { onSettled: () => setConfirming(false) })}
+            aria-label={`Confirm deactivating ${label}`}
+          >
+            Deactivate and sign out
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
+            Cancel
+          </Button>
+        </>
+      ) : (
+        <Button size="sm" variant="secondary" onClick={() => setConfirming(true)} aria-label={`Deactivate ${label}`}>
+          Deactivate
+        </Button>
+      )}
+      {update.isError ? <span className="text-[13px] text-up" role="alert">{(update.error as Error).message}</span> : null}
+    </div>
+  );
+}
+
 function Users() {
   const { user: me } = useAuth();
   const [q, setQ] = useState("");
@@ -41,8 +81,11 @@ function Users() {
   const users = useAdminUsers(dq, true);
   const update = useUpdateRole();
   return (
-    <Section title="People and their roles" description="Every role change is written to the audit log.">
-      <SearchBox value={q} onChange={setQ} placeholder="Search by email" label="Search users" />
+    <Section
+      title="People, roles and status"
+      description="Every role or status change is written to the audit log. A deactivated person is signed out at once and cannot sign in until reactivated."
+    >
+      <SearchBox value={q} onChange={setQ} placeholder="Search by email" label="Search users" testId="user-search" />
       {users.isLoading ? (
         <LoadingBlock rows={4} />
       ) : users.isError ? (
@@ -58,6 +101,7 @@ function Users() {
                 <TH>Name</TH>
                 <TH>Joined</TH>
                 <TH>Role</TH>
+                <TH>Status</TH>
               </TR>
             </THead>
             <TBody>
@@ -79,6 +123,9 @@ function Users() {
                       />
                     )}
                   </TD>
+                  <TD className="w-[21rem]">
+                    <StatusCell user={u} isMe={u.id === me?.id} />
+                  </TD>
                 </TR>
               ))}
             </TBody>
@@ -98,7 +145,7 @@ function AuditLog() {
   const logs = useAuditLogs({ q: dq || undefined, limit: PAGE, offset }, true);
   const total = logs.data?.total ?? 0;
   return (
-    <Section title="Audit log" description="An append-only record of sign-ins, estimates, pricing runs, champion changes and role changes.">
+    <Section title="Audit log" description="An append-only record of sign-ins, estimates, pricing runs, champion changes, role and status changes.">
       <SearchBox value={q} onChange={setQ} placeholder="Search action, person or item" label="Search audit log" testId="audit-search" />
       {logs.isLoading ? (
         <LoadingBlock rows={6} />

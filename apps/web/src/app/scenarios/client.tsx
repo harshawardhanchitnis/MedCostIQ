@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Figure, FigureRow, Input, Label, Note, PageHeader, Section, Sheet, Tag } from "@/components/ui/primitives";
 import { Select, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/radix";
 import { TBody, TD, TH, THead, TR, Table, TableWrap } from "@/components/ui/table";
-import { downloadFile } from "@/lib/api/client";
+import { apiPath, downloadFile } from "@/lib/api/client";
 import { useCreateScenario, useDeleteScenario, useHousehold, usePlanSearch, useRegions, useScenarioPage } from "@/lib/api/hooks";
 import type { HouseholdMember, HouseholdResponse, Inputs, Market, Relationship } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
@@ -116,7 +116,7 @@ function SavedScenarios() {
                       title="Download PDF"
                       onClick={() => {
                         setErr(null);
-                        downloadFile(`/scenarios/${s.id}/report.pdf`, `${s.name.replace(/[^\w-]+/g, "_")}.pdf`).catch((e: Error) => setErr(e.message));
+                        downloadFile(apiPath`/scenarios/${s.id}/report.pdf`, `${s.name.replace(/[^\w-]+/g, "_")}.pdf`).catch((e: Error) => setErr(e.message));
                       }}
                     >
                       <FileDown />
