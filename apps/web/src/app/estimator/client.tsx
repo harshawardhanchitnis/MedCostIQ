@@ -10,7 +10,7 @@ import { ResultPanel } from "@/components/estimator/result-panel";
 import { Button } from "@/components/ui/button";
 import { Input, Note, PageHeader, Sheet, Skeleton, Tag } from "@/components/ui/primitives";
 import { Segmented } from "@/components/ui/radix";
-import { downloadFile } from "@/lib/api/client";
+import { apiPath, downloadFile } from "@/lib/api/client";
 import { useCreateScenario, useEstimate, useModeSpec } from "@/lib/api/hooks";
 import type { Inputs, ModeName } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
@@ -75,7 +75,7 @@ export function EstimatorClient() {
     if (!savedId) return;
     setPdfError(null);
     try {
-      await downloadFile(`/scenarios/${savedId}/report.pdf`, `medcostiq-${market}-${mode}.pdf`);
+      await downloadFile(apiPath`/scenarios/${savedId}/report.pdf`, `medcostiq-${market}-${mode}.pdf`);
     } catch (e) {
       setPdfError((e as Error).message);
     }

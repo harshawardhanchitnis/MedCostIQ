@@ -13,6 +13,23 @@ export function round2(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
+const SAME_SITE_PROBE = "https://medcostiq.invalid";
+
+/** A `?next=` redirect target, kept only if it is a path on this site. Browsers read `\` as `/` and drop tabs and
+ * newlines, so `/\evil.example` or `/\t/evil.example` would leave the site; those, `//host` and absolute URLs all
+ * fall back. The result is re-serialised from the parsed URL, so what is checked is what gets navigated to. */
+export function safeNextPath(raw: string | null | undefined, fallback = "/estimator"): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(raw)) return fallback;
+  try {
+    const url = new URL(raw, SAME_SITE_PROBE);
+    // dot segments can collapse "/..//host" into "//host", which a browser reads as another site
+    if (url.origin !== SAME_SITE_PROBE || url.pathname.startsWith("//")) return fallback;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return fallback;
+  }
+}
+
 export function safeStorageGet(key: string): string | null {
   try {
     return typeof window === "undefined" ? null : window.localStorage.getItem(key);

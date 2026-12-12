@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { STATIC_MODES, MODES_BY_MARKET } from "../modes";
-import { api } from "./client";
+import { api, apiPath } from "./client";
 import type {
   AuditLog,
   BatchJob,
@@ -216,7 +216,7 @@ export function useCreateScenario() {
 export function useDeleteScenario() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<void>(`/scenarios/${id}`, { method: "DELETE" }),
+    mutationFn: (id: string) => api<void>(apiPath`/scenarios/${id}`, { method: "DELETE" }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["scenarios"] }),
   });
 }
@@ -234,7 +234,7 @@ export function useBatchJobs(market: Market, enabled: boolean) {
 export function useBatchJob(id: string | null, poll: boolean) {
   return useQuery({
     queryKey: ["batch-job", id],
-    queryFn: () => api<BatchJob>(`/batch/jobs/${id}`),
+    queryFn: () => api<BatchJob>(apiPath`/batch/jobs/${id ?? ""}`),
     enabled: !!id,
     refetchInterval: poll ? 1500 : false,
   });
@@ -253,7 +253,7 @@ export function useBatchLimits(enabled: boolean) {
 export function useDeleteBatchJob() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<void>(`/batch/jobs/${id}`, { method: "DELETE" }),
+    mutationFn: (id: string) => api<void>(apiPath`/batch/jobs/${id}`, { method: "DELETE" }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["batch-jobs"] }),
   });
 }
@@ -275,7 +275,7 @@ export function useCreateBatchJob() {
 export function useStopLoss() {
   return useMutation({
     mutationFn: (args: { id: string; body: Record<string, number> }) =>
-      api<Record<string, unknown>>(`/batch/jobs/${args.id}/stop-loss`, { method: "POST", body: args.body }),
+      api<Record<string, unknown>>(apiPath`/batch/jobs/${args.id}/stop-loss`, { method: "POST", body: args.body }),
   });
 }
 
@@ -296,7 +296,7 @@ export function useModels(market: Market, enabled = true) {
 export function useModelDetail(id: string | null) {
   return useQuery({
     queryKey: ["model", id],
-    queryFn: () => api<RawModelVersion>(`/models/${encodeURIComponent(id ?? "")}`).then(normaliseModel),
+    queryFn: () => api<RawModelVersion>(apiPath`/models/${id ?? ""}`).then(normaliseModel),
     enabled: !!id,
   });
 }
@@ -305,7 +305,7 @@ export function usePromoteModel() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (args: { id: string; force?: boolean; reason?: string }) =>
-      api<ModelVersion>(`/models/${encodeURIComponent(args.id)}/promote`, {
+      api<ModelVersion>(apiPath`/models/${args.id}/promote`, {
         method: "POST",
         body: args.force ? { force: true, reason: args.reason } : {},
       }),
@@ -319,7 +319,7 @@ export function usePromoteModel() {
 export function useFairness(modelId: string | null) {
   return useQuery({
     queryKey: ["fairness", modelId],
-    queryFn: () => api<RawFairness>(`/governance/fairness/${encodeURIComponent(modelId ?? "")}`).then(normaliseFairness),
+    queryFn: () => api<RawFairness>(apiPath`/governance/fairness/${modelId ?? ""}`).then(normaliseFairness),
     enabled: !!modelId,
   });
 }
@@ -329,7 +329,7 @@ export function useDrift(modelId: string | null) {
     queryKey: ["drift", modelId],
     queryFn: async () => {
       try {
-        return await api<DriftReport>(`/governance/drift/${encodeURIComponent(modelId ?? "")}`);
+        return await api<DriftReport>(apiPath`/governance/drift/${modelId ?? ""}`);
       } catch (e) {
         if ((e as { status?: number }).status === 404) return null;
         throw e;
@@ -343,7 +343,7 @@ export function useRunDrift() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (args: { modelId: string; source?: "live" | "batch_job" | "synthetic" | "reference"; batch_job_id?: string; synthetic_shift?: boolean; days?: number }) =>
-      api<DriftReport>(`/governance/drift/${encodeURIComponent(args.modelId)}/run`, {
+      api<DriftReport>(apiPath`/governance/drift/${args.modelId}/run`, {
         method: "POST",
         body: { source: args.source, batch_job_id: args.batch_job_id, synthetic_shift: args.synthetic_shift, days: args.days },
       }),
@@ -377,8 +377,25 @@ export function useUpdateRole() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (args: { id: string; role: Role }) =>
-      api<User>(`/admin/users/${args.id}/role`, { method: "PATCH", body: { role: args.role } }),
+      api<User>(apiPath`/admin/users/${args.id}/role`, { method: "PATCH", body: { role: args.role } }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin-users"] }),
+  });
+}
+
+export function useUpdateStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { id: string; is_active: boolean }) =>
+      api<User>(apiPath`/admin/users/${args.id}/status`, { method: "PATCH", body: { is_active: args.is_active } }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin-users"] }),
+  });
+}
+
+/** Changes the signed-in user's password. The API then signs out every session of the user, this one included. */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (body: { current_password: string; new_password: string }) =>
+      api<void>("/auth/change-password", { method: "POST", body }),
   });
 }
 
