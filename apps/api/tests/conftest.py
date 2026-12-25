@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
+
+# as in medcostiq_api/__init__.py, but before the test helpers import numpy
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "4")
 
 import fakeredis
 import httpx
