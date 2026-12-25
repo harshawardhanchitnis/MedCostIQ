@@ -110,7 +110,7 @@ jobs:
         run: pytest -m postgres -rs
 
   web:
-    name: Web (lint, typecheck, vitest, next build)
+    name: Web (lint, typecheck, vitest)
     runs-on: ubuntu-latest
     timeout-minutes: 15  # a hung test fails the job instead of running for hours
     defaults:
@@ -127,13 +127,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test
-      - run: npm run build
-      - name: Demo password is not compiled into the client bundle
-        run: |
-          if grep -rlF -- 'MedCostIQ!2026' .next/static; then
-            echo "::error::the demo password appears in .next/static (it must only come from /api/v1/meta/config)"
-            exit 1
-          fi
+      # the production build runs once, in the docker job
 
   security:
     name: Dependency audit
@@ -165,6 +159,14 @@ jobs:
       - run: docker compose up --build -d --wait --wait-timeout 300
       - run: curl -fsS http://localhost:8000/api/v1/health/ready
       - run: curl -fsS http://localhost:3000/ -o /dev/null
+      - name: Demo password is not compiled into the client bundle
+        run: |
+          docker compose cp web:/app/.next/static "$RUNNER_TEMP/static"
+          test -n "$(find "$RUNNER_TEMP/static" -name "*.js" -print -quit)"  # an empty copy must not pass
+          if grep -rlF -- 'MedCostIQ!2026' "$RUNNER_TEMP/static"; then
+            echo "::error::the demo password appears in .next/static (it must only come from /api/v1/meta/config)"
+            exit 1
+          fi
       - name: Metrics are not served through the web origin
         run: test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/v1/metrics)" = "404"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
