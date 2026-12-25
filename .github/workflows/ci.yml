@@ -58,8 +58,17 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b
-      - run: pip install -e ml -e "apps/api[dev]"
+      - &install-api-deps
+        name: Install API dependencies
+        shell: bash
+        run: |
+          # WeasyPrint needs the system libraries at runtime. Wait for both installs before running checks.
+          (sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b) &
+          apt_pid=$!
+          pip_status=0
+          pip install -e ml -e "apps/api[dev]" || pip_status=$?
+          wait "$apt_pid"
+          exit "$pip_status"
       - run: ruff check apps/api
       # run from apps/api so mypy reads [tool.mypy] in apps/api/pyproject.toml
       - working-directory: apps/api
@@ -94,8 +103,7 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b
-      - run: pip install -e ml -e "apps/api[dev]"
+      - *install-api-deps
       - name: Migrations apply and match the models (alembic check)
         working-directory: apps/api
         env:
