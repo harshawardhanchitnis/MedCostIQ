@@ -28,9 +28,9 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from medcostiq_ml.engineering import engineer, inputs_frame, split_columns
 from medcostiq_ml.features import get_spec
 
-#: Threads for LightGBM / XGBoost / random forest. Defaults to every available core; override with
-#: MEDCOSTIQ_N_JOBS (e.g. 1 inside a CPU-limited container).
-N_JOBS = int(os.environ.get("MEDCOSTIQ_N_JOBS") or os.cpu_count() or 1)
+#: Threads for LightGBM / XGBoost / random forest. At most four by default: the training sets are small, so more
+#: threads mostly wait for each other. Override with MEDCOSTIQ_N_JOBS (e.g. 1 inside a CPU-limited container).
+N_JOBS = int(os.environ.get("MEDCOSTIQ_N_JOBS") or min(4, os.cpu_count() or 1))
 
 #: Simplicity order used by the one-standard-error selection rule (lower = simpler).
 COMPLEXITY = {"linear_baseline": 0, "legacy_mlr": 0, "tweedie_glm": 1, "two_part_hurdle": 2, "legacy_rfr": 3,
