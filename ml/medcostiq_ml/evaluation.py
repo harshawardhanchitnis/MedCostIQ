@@ -307,7 +307,7 @@ def reference_stats(spec: ModeSpec, X: pd.DataFrame, sample_n: int = 400, seed: 
             counts, _ = np.histogram(np.clip(v, edges[0], edges[-1]), bins=edges)
             sample = rng.choice(v, size=min(sample_n, len(v)), replace=False) if len(v) else np.array([])
             out[f.name] = {"kind": "numeric", "edges": [float(e) for e in edges],
-                           "probs": (counts / max(counts.sum(), 1)).round(6).tolist(),
+                           "probs": (counts / max(int(counts.sum()), 1)).round(6).tolist(),
                            "mean": float(v.mean()) if len(v) else None, "std": float(v.std()) if len(v) else None,
                            "missing_rate": float(s.isna().mean()),
                            "sample": [round(float(x), 3) for x in sample]}
@@ -340,7 +340,7 @@ def compute_drift(reference: dict[str, Any], df: pd.DataFrame) -> dict[str, Any]
                 continue
             edges = np.asarray(ref["edges"], float)
             counts, _ = np.histogram(np.clip(v, edges[0], edges[-1]), bins=edges)
-            p = psi(np.asarray(ref["probs"]), counts / max(counts.sum(), 1))
+            p = psi(np.asarray(ref["probs"]), counts / max(int(counts.sum()), 1))
             ks = stats.ks_2samp(np.asarray(ref.get("sample") or v), v) if ref.get("sample") else None
             feats.append({"feature": name, "kind": "numeric", "psi": round(p, 4),
                           "ks_stat": round(float(ks.statistic), 4) if ks else None,

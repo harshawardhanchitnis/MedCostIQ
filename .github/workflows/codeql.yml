@@ -3,7 +3,9 @@ name: CodeQL
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**"]
   schedule:
     - cron: "27 4 * * 1"
 

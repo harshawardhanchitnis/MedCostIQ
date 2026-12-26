@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**"]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -13,6 +15,8 @@ permissions:
   contents: read
 
 # Every action is pinned to a full commit SHA (tag in the trailing comment); service images are pinned by digest.
+# pip installs use the image's constraints.txt: the committed models only load, and only repeat their recorded scores, with
+# the library versions they were trained with.
 
 jobs:
   ml:
@@ -28,7 +32,7 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-      - run: pip install -e ".[train,dev]"
+      - run: pip install -c ../apps/api/constraints.txt -e ".[train,dev]"
       - name: Lint (ruff)
         run: ruff check .
       - name: Type-check (mypy, config in ml/pyproject.toml)
@@ -59,7 +63,7 @@ jobs:
           python-version: "3.13"
           cache: pip
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b
-      - run: pip install -e ml -e "apps/api[dev]"
+      - run: pip install -c apps/api/constraints.txt -e ml -e "apps/api[dev]"
       - run: ruff check apps/api
       # run from apps/api so mypy reads [tool.mypy] in apps/api/pyproject.toml
       - working-directory: apps/api
@@ -95,7 +99,7 @@ jobs:
           python-version: "3.13"
           cache: pip
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b
-      - run: pip install -e ml -e "apps/api[dev]"
+      - run: pip install -c apps/api/constraints.txt -e ml -e "apps/api[dev]"
       - name: Migrations apply and match the models (alembic check)
         working-directory: apps/api
         env:
@@ -106,7 +110,7 @@ jobs:
         run: pytest -m postgres -rs
 
   web:
-    name: Web (lint, typecheck, vitest, next build)
+    name: Web (lint, typecheck, vitest)
     runs-on: ubuntu-latest
     timeout-minutes: 15  # a hung test fails the job instead of running for hours
     defaults:
@@ -123,13 +127,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test
-      - run: npm run build
-      - name: Demo password is not compiled into the client bundle
-        run: |
-          if grep -rlF -- 'MedCostIQ!2026' .next/static; then
-            echo "::error::the demo password appears in .next/static (it must only come from /api/v1/meta/config)"
-            exit 1
-          fi
+      # the production build runs once, in the docker job
 
   security:
     name: Dependency audit
@@ -143,7 +141,7 @@ jobs:
       - run: pip install pip-audit
       # what the API/worker image installs: the hashed lock file, exactly as pinned (no resolution by pip)
       - run: pip-audit --progress-spinner off --require-hashes --disable-pip -r apps/api/requirements.lock
-      - run: pip install -e ml -e apps/api
+      - run: pip install -c apps/api/constraints.txt -e ml -e apps/api
       # the development environment too; the repo's own packages are editable installs and are skipped
       - run: pip-audit --progress-spinner off --skip-editable
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -165,6 +163,14 @@ jobs:
       - run: docker compose up --build -d --wait --wait-timeout 300
       - run: curl -fsS http://localhost:8000/api/v1/health/ready
       - run: curl -fsS http://localhost:3000/ -o /dev/null
+      - name: Demo password is not compiled into the client bundle
+        run: |
+          docker compose cp web:/app/.next/static "$RUNNER_TEMP/static"
+          test -n "$(find "$RUNNER_TEMP/static" -name "*.js" -print -quit)"  # an empty copy must not pass
+          if grep -rlF -- 'MedCostIQ!2026' "$RUNNER_TEMP/static"; then
+            echo "::error::the demo password appears in .next/static (it must only come from /api/v1/meta/config)"
+            exit 1
+          fi
       - name: Metrics are not served through the web origin
         run: test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/v1/metrics)" = "404"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
