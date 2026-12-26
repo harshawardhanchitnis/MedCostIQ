@@ -6,7 +6,7 @@ templates and currency formatter. No code path converts USD ↔ INR.
 
 ```mermaid
 flowchart LR
-    subgraph Web["apps/web · Next.js 15 (App Router, React 19, TS strict)"]
+    subgraph Web["apps/web · Next.js 16 (App Router, React 19, TS strict)"]
         SW["Market switcher 🇺🇸 USD | 🇮🇳 INR<br/>formatCurrency(value, market)"]
         PAGES["/estimator · /simulator · /plans · /scenarios"]
         WB["/workbench/batch · /workbench/models · /workbench/governance · /admin"]

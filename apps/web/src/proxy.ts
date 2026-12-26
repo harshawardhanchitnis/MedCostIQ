@@ -23,7 +23,7 @@ export function buildCsp(nonce: string, dev: boolean): string {
   ].join("; ");
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
   const csp = buildCsp(nonce, process.env.NODE_ENV !== "production");
   const headers = new Headers(request.headers);

@@ -4,7 +4,7 @@ import type { NextConfig } from "next";
 const API_INTERNAL_URL = process.env.API_INTERNAL_URL ?? "http://localhost:8000";
 const isProd = process.env.NODE_ENV === "production";
 
-// The Content-Security-Policy is set per request with a fresh script nonce in src/middleware.ts.
+// The Content-Security-Policy is set per request with a fresh script nonce in src/proxy.ts.
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -15,6 +15,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Keeps `next dev` from writing its notes for AI tools (AGENTS.md) into this folder.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,
