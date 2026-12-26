@@ -741,6 +741,11 @@ def main() -> None:
         results = [train_suite(mode, args, args.out) for mode in args.suites]
     # Only the parent writes the registry, after all suites succeed and in the original order.
     for mode, (new_rows, sha) in zip(args.suites, results, strict=True):
+        if args.parallel_fixtures and (not new_rows or any(
+            row["mode"] != mode or row["version_tag"] != VERSION_TAG or row["shared_sha256"] != sha
+            for row in new_rows
+        )):
+            raise ValueError(f"Unexpected fixture metadata returned for {mode}")
         rows.extend(new_rows)
         shared_sha[mode] = sha
     order = {m: i for i, m in enumerate(SUITES)}
