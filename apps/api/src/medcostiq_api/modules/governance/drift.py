@@ -49,7 +49,7 @@ def local_compute_drift(reference_stats: dict[str, Any], df: pd.DataFrame) -> di
             edges = np.asarray(ref["edges"], dtype=float)
             vals = np.clip(pd.to_numeric(col, errors="coerce").dropna().to_numpy(dtype=float), edges[0], edges[-1])
             counts, _ = np.histogram(vals, bins=edges)
-            p = psi(np.asarray(ref.get("probs"), dtype=float), counts / max(1, counts.sum()))
+            p = psi(np.asarray(ref.get("probs"), dtype=float), counts / max(1, int(counts.sum())))
             if ref.get("sample"):
                 ks = ks_2samp(np.asarray(ref["sample"], dtype=float), vals)
                 ks_stat, ks_p = float(ks.statistic), float(ks.pvalue)
