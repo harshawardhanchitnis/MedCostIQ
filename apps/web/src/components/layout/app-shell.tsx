@@ -1,6 +1,6 @@
 "use client";
 
-import { LogIn, LogOut, Menu, MessageSquareText, Moon, Sun } from "lucide-react";
+import { KeyRound, LogIn, LogOut, Menu, MessageSquareText, Moon, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -146,11 +146,21 @@ function Account({ layout }: { layout: "rail" | "bar" }) {
         <Link href={withMarket("/login", market)}>Sign in</Link>
       </Button>
     );
+  const account = (
+    <Button asChild size="icon" variant="ghost" data-testid="nav-account">
+      <Link href={withMarket("/account", market)} aria-label="Your account and password" title="Your account and password">
+        <KeyRound />
+      </Link>
+    </Button>
+  );
   if (layout === "bar")
     return (
-      <Button size="icon" variant="ghost" onClick={() => void logout()} aria-label={`Sign out ${user.email}`} data-testid="nav-logout">
-        <LogOut />
-      </Button>
+      <div className="flex items-center">
+        {account}
+        <Button size="icon" variant="ghost" onClick={() => void logout()} aria-label={`Sign out ${user.email}`} data-testid="nav-logout">
+          <LogOut />
+        </Button>
+      </div>
     );
   return (
     <div className="flex items-center gap-2" data-testid="nav-user">
@@ -161,6 +171,7 @@ function Account({ layout }: { layout: "rail" | "bar" }) {
           <span className="truncate">{user.full_name ? user.email : null}</span>
         </p>
       </div>
+      {account}
       <Button size="icon" variant="ghost" onClick={() => void logout()} aria-label="Sign out" title="Sign out" data-testid="nav-logout">
         <LogOut />
       </Button>

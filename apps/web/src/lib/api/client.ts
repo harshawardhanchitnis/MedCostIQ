@@ -59,8 +59,19 @@ export interface RequestOptions {
   headers?: Record<string, string>;
 }
 
+/** Builds an API path, percent-encoding every interpolated value so an id can never add segments, a query or a
+ * fragment: apiPath`/scenarios/${id}/report.pdf`. */
+export function apiPath(strings: TemplateStringsArray, ...values: Array<string | number>): string {
+  return strings.reduce((out, s, i) => out + s + (i < values.length ? encodeURIComponent(String(values[i])) : ""), "");
+}
+
+/** The same-origin URL for an API path. Only paths under {@link API_BASE} are accepted: an absolute, protocol-relative
+ * or backslashed URL throws, so the bearer token that {@link rawFetch} attaches can never be sent to another host. */
 export function buildUrl(path: string, query?: RequestOptions["query"]): string {
-  const url = path.startsWith("http") || path.startsWith(API_BASE) ? path : `${API_BASE}${path}`;
+  if (!path.startsWith("/") || path.startsWith("//") || /[\\\u0000-\u001f]/.test(path)) {
+    throw new Error(`Refusing a non-API URL: ${path.slice(0, 40)}`);
+  }
+  const url = path === API_BASE || path.startsWith(`${API_BASE}/`) ? path : `${API_BASE}${path}`;
   if (!query) return url;
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) {
@@ -118,8 +129,9 @@ export async function rawFetch(path: string, opts: RequestOptions = {}): Promise
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(opts.body);
   }
+  const url = buildUrl(path, opts.query); // throws for a non-API URL before any token is attached
   const doFetch = (token: string | null) =>
-    fetch(buildUrl(path, opts.query), {
+    fetch(url, {
       method: opts.method ?? (body ? "POST" : "GET"),
       headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
       body,

@@ -375,6 +375,8 @@ def write_fixture(df: pd.DataFrame, rep: dict[str, Any]) -> Path:
 NSS_LIVE_MAPPING: dict[str, Any] = {
     "household_key": ["FSU_Serial_No", "Hamlet_Group_Sub_Block_No", "Second_Stage_Stratum_No", "Sample_Hhld_No"],
     "person_key": "Person_Serial_No",
+    # Blocks 6 and 7 hold one row per hospitalisation case of a person: join them on the case, not the person
+    "case_key": "Hospitalisation_Case_Srl_No",
     "levels": {
         "household": "Level03",  # Block 3: sector, state, usual monthly consumer expenditure (MPCE)
         "persons": "Level04",  # Block 4: age, sex, coverage under health-expenditure support scheme
@@ -400,7 +402,26 @@ NSS_LIVE_MAPPING: dict[str, Any] = {
         "op_total": "Total_Medical_Expenditure",
     },
     "annualise_op_factor": 365 / 15,
+    # NSS state codes (Census 2011 codes, Telangana 36), as in the 75th Round DDI code list; a 3-digit
+    # NSS-region value (state code + region digit) is reduced to its state. States outside IN_STATES -> "OTHER".
+    "state_codes": {
+        3: "PUNJAB", 5: "UTTARAKHAND", 6: "HARYANA", 7: "DELHI", 8: "RAJASTHAN", 9: "UTTAR_PRADESH", 10: "BIHAR",
+        18: "ASSAM", 19: "WEST_BENGAL", 20: "JHARKHAND", 21: "ODISHA", 22: "CHHATTISGARH", 23: "MADHYA_PRADESH",
+        24: "GUJARAT", 27: "MAHARASHTRA", 28: "ANDHRA_PRADESH", 29: "KARNATAKA", 32: "KERALA", 33: "TAMIL_NADU",
+        36: "TELANGANA",
+    },
 }
+
+
+def nss_state(code: Any) -> str:
+    """IN_STATES name for an NSS state (or 3-digit NSS-region) code; unknown or missing codes give "OTHER"."""
+    try:
+        n = int(float(code))
+    except (TypeError, ValueError):
+        return "OTHER"
+    if n > 99:
+        n //= 10
+    return str(NSS_LIVE_MAPPING["state_codes"].get(n, "OTHER"))
 
 
 def _read_level(input_dir: Path, level: str) -> pd.DataFrame:
@@ -427,19 +448,22 @@ def harmonise_live(input_dir: Path) -> pd.DataFrame:  # pragma: no cover - needs
     ip_exp = _read_level(input_dir, mp["levels"]["hospital_expenses"])
     op_exp = _read_level(input_dir, mp["levels"]["ailment_expenses"])
     pk = [*hh_key, mp["person_key"]]
+    ck = [*pk, mp["case_key"]]
     df = persons.merge(hh[[*hh_key, c["sector"], c["state"], c["mpce"]]], on=hh_key, how="left")
     df["urban_rural"] = np.where(df[c["sector"]].astype(int) == 2, "URBAN", "RURAL")
     df["income_quintile"] = pd.qcut(df[c["mpce"]].rank(method="first"), 5, labels=[1, 2, 3, 4, 5]).astype(int)
-    ip = ip_exp.merge(cases[[*pk, c["hospital_type"]]], on=pk, how="left")
+    # one expense record per case; joining on the person alone would repeat each record once per case
+    case_rows = cases[[*ck, c["hospital_type"]]].drop_duplicates(subset=ck)
+    ip = ip_exp.merge(case_rows, on=ck, how="left", validate="many_to_one")
     for k in ("exp_package", "exp_doctor", "exp_bed", "exp_other", "exp_medicines", "exp_diagnostics"):
         ip[c[k]] = pd.to_numeric(ip[c[k]], errors="coerce").fillna(0)
     ip["bed_surgery"] = ip[[c["exp_package"], c["exp_doctor"], c["exp_bed"], c["exp_other"]]].sum(axis=1)
     agg = ip.groupby(pk).agg(hospital_bed_surgery_exp=("bed_surgery", "sum"),
                              medicines_exp=(c["exp_medicines"], "sum"),
-                             diagnostics_exp=(c["exp_diagnostics"], "sum"),
-                             n_hospitalizations=("bed_surgery", "size")).reset_index()
+                             diagnostics_exp=(c["exp_diagnostics"], "sum")).reset_index()
+    n_cases = case_rows.groupby(pk).size().rename("n_hospitalizations").reset_index()
     op = op_exp.groupby(pk)[c["op_total"]].sum().mul(mp["annualise_op_factor"]).rename("outpatient_exp").reset_index()
-    df = df.merge(agg, on=pk, how="left").merge(op, on=pk, how="left")
+    df = df.merge(agg, on=pk, how="left").merge(n_cases, on=pk, how="left").merge(op, on=pk, how="left")
     for t in TARGETS:
         df[t] = df[t].fillna(0.0) * cal.INFLATION_FACTOR_2017_18_TO_2026
     df["n_hospitalizations"] = df["n_hospitalizations"].fillna(0).astype(int)
@@ -447,7 +471,7 @@ def harmonise_live(input_dir: Path) -> pd.DataFrame:  # pragma: no cover - needs
     df[TARGET_TOTAL] = df[TARGETS].sum(axis=1)
     df["age"] = pd.to_numeric(df[c["age"]], errors="coerce").clip(0, 90).fillna(30).astype(int)
     df["sex"] = np.where(df[c["sex"]].astype(int) == 1, "male", "female")
-    df["state"] = "OTHER"  # TODO: map NSS state codes -> IN_STATES using the DDI code list
+    df["state"] = df[c["state"]].map(nss_state)
     df["city_tier"] = np.where(df["urban_rural"] == "URBAN", "ZONE_2", "ZONE_3")  # NSS has no X/Y/Z city code
     df["hospital_preference"] = "PUBLIC"  # refine from Block 6 hospital type per person
     df["existing_cover"] = "UNINSURED"  # refine from Block 4 scheme coverage codes

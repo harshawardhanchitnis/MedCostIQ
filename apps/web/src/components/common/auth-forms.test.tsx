@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PublicConfig } from "@/lib/api/types";
-import { DemoAccounts } from "./auth-forms";
+import { ChangePasswordForm, DemoAccounts } from "./auth-forms";
 
 const DEV_CONFIG: PublicConfig = {
   demo_accounts_enabled: true,
@@ -59,5 +59,51 @@ describe("<DemoAccounts />", () => {
     const source = readFileSync(resolve(process.cwd(), "src/components/common/auth-forms.tsx"), "utf8");
     expect(source).not.toContain("MedCostIQ!2026");
     expect(source).not.toMatch(/@medcostiq\.dev/);
+  });
+});
+
+describe("<ChangePasswordForm />", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function fill(current: string, next: string, again: string) {
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Current password"), current);
+    await user.type(screen.getByLabelText("New password"), next);
+    await user.type(screen.getByLabelText("Repeat new password"), again);
+    await user.click(screen.getByTestId("change-password-submit"));
+  }
+
+  it("sends the current and new password, then reports the change", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onChanged = vi.fn();
+    wrap(<ChangePasswordForm onChanged={onChanged} />);
+    await fill("Old-pass-2024", "Brisk-Lantern-77", "Brisk-Lantern-77");
+    await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/v1/auth/change-password");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ current_password: "Old-pass-2024", new_password: "Brisk-Lantern-77" });
+  });
+
+  it("checks the repeat and shows the API's refusal", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ type: "about:blank#invalid-credentials", title: "Forbidden", status: 403, detail: "The current password is not correct" }), {
+          status: 403,
+          headers: { "content-type": "application/problem+json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const onChanged = vi.fn();
+    wrap(<ChangePasswordForm onChanged={onChanged} />);
+    await fill("Old-pass-2024", "Brisk-Lantern-77", "Brisk-Lantern-78");
+    expect(await screen.findByText("The two passwords don't match")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    await userEvent.setup().clear(screen.getByLabelText("Repeat new password"));
+    await userEvent.setup().type(screen.getByLabelText("Repeat new password"), "Brisk-Lantern-77");
+    await userEvent.setup().click(screen.getByTestId("change-password-submit"));
+    expect(await screen.findByText("The current password is not correct")).toBeInTheDocument();
+    expect(onChanged).not.toHaveBeenCalled();
   });
 });

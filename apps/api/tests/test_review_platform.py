@@ -118,26 +118,79 @@ async def test_audit_log_records_resolved_address_not_forged_header(tmp_path: Pa
         assert ips == ["198.51.100.4"]
 
 
+_THROTTLE = {"peer": "172.18.0.5", "trusted_proxy_count": 1, "rate_limit_enabled": True,
+             "rate_limit_auth_per_minute": 1000, "rate_limit_login_failures_per_account": 5,
+             "rate_limit_login_failures_per_account_total": 12}
+
+
+async def _login(c: httpx.AsyncClient, email: str, password: str, ip: str, *, cookies: bool = True) -> httpx.Response:
+    if not cookies:
+        c.cookies.clear()
+    return await c.post("/api/v1/auth/login", json={"email": email, "password": password},
+                        headers={"X-Forwarded-For": ip})
+
+
 async def test_per_account_login_throttle(tmp_path: Path, template_db: Path) -> None:
-    async with app_client(tmp_path, template_db, peer="172.18.0.5", trusted_proxy_count=1, rate_limit_enabled=True,
-                          rate_limit_auth_per_minute=1000, rate_limit_login_failures_per_account=5) as (_, c):
+    async with app_client(tmp_path, template_db, **_THROTTLE) as (_, c):
         # successful logins do not use up the account's allowance
         for i in range(8):
-            ok = await c.post("/api/v1/auth/login", json={"email": "member@medcostiq.dev", "password": PASSWORD},
-                              headers={"X-Forwarded-For": f"198.51.100.{i}"})
-            assert ok.status_code == 200
-        # failures from many addresses count against the (normalised) account
-        for i in range(5):
-            r = await c.post("/api/v1/auth/login", json={"email": "Member@MedCostIQ.dev", "password": "wrong-pass-1"},
-                             headers={"X-Forwarded-For": f"203.0.113.{i}"})
+            assert (await _login(c, "member@medcostiq.dev", PASSWORD, f"198.51.100.{i}", cookies=False)).status_code == 200
+        # failures from one address count against the (normalised) account from that address
+        for _ in range(5):
+            r = await _login(c, "Member@MedCostIQ.dev", "wrong-pass-1", "203.0.113.9", cookies=False)
             assert r.status_code == 401
-        blocked = await c.post("/api/v1/auth/login", json={"email": "member@medcostiq.dev", "password": PASSWORD},
-                               headers={"X-Forwarded-For": "192.0.2.77"})
+        blocked = await _login(c, "member@medcostiq.dev", PASSWORD, "203.0.113.9", cookies=False)
         assert blocked.status_code == 429 and blocked.json()["type"].endswith("rate-limited")
         assert int(blocked.headers["retry-after"]) >= 1
-        other = await c.post("/api/v1/auth/login", json={"email": "actuary@medcostiq.dev", "password": PASSWORD},
-                             headers={"X-Forwarded-For": "192.0.2.77"})
+        other = await _login(c, "actuary@medcostiq.dev", PASSWORD, "203.0.113.9", cookies=False)
         assert other.status_code == 200
+
+
+async def test_stranger_cannot_lock_the_owner_out(tmp_path: Path, template_db: Path) -> None:
+    """Review re-check: ten wrong passwords from anywhere used to lock any account for 15 minutes."""
+    async with app_client(tmp_path, template_db, **_THROTTLE) as (_, c):
+        owner = await _login(c, "member@medcostiq.dev", PASSWORD, "198.51.100.20", cookies=False)
+        assert owner.status_code == 200
+        device = c.cookies.get("mciq_device")
+        assert device and "httponly" in owner.headers["set-cookie"].lower()
+        # an attacker without the owner's device cookie burns their own address's allowance...
+        for _ in range(5):
+            assert (await _login(c, "member@medcostiq.dev", "wrong-pass-1", "203.0.113.50",
+                                 cookies=False)).status_code == 401
+        assert (await _login(c, "member@medcostiq.dev", "wrong-pass-1", "203.0.113.50",
+                             cookies=False)).status_code == 429
+        # ...but the owner, from another address and even a fresh browser, still signs in
+        assert (await _login(c, "member@medcostiq.dev", PASSWORD, "198.51.100.21", cookies=False)).status_code == 200
+        # guessing spread over many addresses hits the account-wide allowance for browsers without the cookie
+        for i in range(12):
+            await _login(c, "member@medcostiq.dev", "wrong-pass-1", f"203.0.113.{100 + i}", cookies=False)
+        assert (await _login(c, "member@medcostiq.dev", PASSWORD, "192.0.2.77", cookies=False)).status_code == 429
+        # the owner's browser, which signed in before, is never blocked by that shared allowance
+        c.cookies.clear()
+        c.cookies.set("mciq_device", device, path="/api/v1/auth")
+        assert (await _login(c, "member@medcostiq.dev", PASSWORD, "192.0.2.77")).status_code == 200
+        # a device cookie only counts for the account it was issued for, and a forged one counts for nothing
+        for forged in (device, "AAAAAAAAAAAAAAAA.forged-mac-value-xxxxxx"):
+            c.cookies.clear()
+            c.cookies.set("mciq_device", forged, path="/api/v1/auth")
+            if forged == device:
+                assert (await _login(c, "actuary@medcostiq.dev", PASSWORD, "192.0.2.78")).status_code == 200
+            else:
+                assert (await _login(c, "member@medcostiq.dev", PASSWORD, "192.0.2.79")).status_code == 429
+
+
+async def test_device_cookie_has_its_own_failure_allowance(tmp_path: Path, template_db: Path) -> None:
+    async with app_client(tmp_path, template_db, **_THROTTLE) as (_, c):
+        assert (await _login(c, "member@medcostiq.dev", PASSWORD, "198.51.100.30", cookies=False)).status_code == 200
+        device = c.cookies.get("mciq_device")
+        c.cookies.clear()
+        c.cookies.set("mciq_device", device, path="/api/v1/auth")
+        # failures from the trusted browser are limited too (per device, across addresses)
+        for i in range(5):
+            assert (await _login(c, "member@medcostiq.dev", "wrong-pass-1", f"198.51.100.{40 + i}")).status_code == 401
+        assert (await _login(c, "member@medcostiq.dev", PASSWORD, "198.51.100.60")).status_code == 429
+        # and they did not spend the address-based allowance of other browsers
+        assert (await _login(c, "member@medcostiq.dev", PASSWORD, "198.51.100.61", cookies=False)).status_code == 200
 
 
 # --------------------------------------------------------------------------------------------------- APP-03
@@ -502,6 +555,49 @@ async def test_registration_does_not_reveal_existing_accounts(client: httpx.Asyn
     # the existing account's password was not touched
     assert (await client.post("/api/v1/auth/login", json={"email": "member@medcostiq.dev",
                                                            "password": PASSWORD})).status_code == 200
+
+
+async def test_registration_race_for_one_email_is_not_a_500(app: Any, client: httpx.AsyncClient,
+                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    """Re-check: two simultaneous registrations of one e-mail both passed the existence check, and the loser's
+    unique-constraint error surfaced as a 500. Force the race: the existence check misses the row already there."""
+    from medcostiq_api.modules.auth import service as auth_service
+
+    real_select = auth_service.select
+    calls = {"n": 0}
+
+    def racing_select(*cols: Any) -> Any:
+        calls["n"] += 1
+        stmt = real_select(*cols)
+        return stmt.where(text("1 = 0")) if calls["n"] == 1 else stmt  # the first check runs "before" the winner
+
+    monkeypatch.setattr(auth_service, "select", racing_select)
+    lost = await client.post("/api/v1/auth/register", json={"email": "member@medcostiq.dev", "password": "Gr33n-Tea-Pot"})
+    monkeypatch.undo()
+    fresh = await client.post("/api/v1/auth/register", json={"email": "other@example.com", "password": "Gr33n-Tea-Pot"})
+    assert calls["n"] >= 2
+    assert lost.status_code == fresh.status_code == 202, lost.text
+    assert lost.json() == fresh.json()
+    actions = await _rows(app, select(AuditLog.action).where(AuditLog.actor_email == "member@medcostiq.dev"))
+    assert "auth.register_existing" in actions
+    assert (await client.post("/api/v1/auth/login", json={"email": "member@medcostiq.dev",
+                                                           "password": PASSWORD})).status_code == 200
+
+
+async def test_admin_search_treats_percent_and_underscore_literally(client: httpx.AsyncClient,
+                                                                   admin: dict[str, str]) -> None:
+    every = (await client.get("/api/v1/admin/users", params={"q": ""}, headers=admin)).json()["total"]
+    assert every >= 3
+    for q in ("%", "_", "%@%", "\\"):
+        found = (await client.get("/api/v1/admin/users", params={"q": q}, headers=admin)).json()
+        assert found["total"] == 0, (q, found["items"])
+    assert (await client.get("/api/v1/admin/users", params={"q": "medcostiq.dev"}, headers=admin)).json()["total"] >= 3
+    logs = (await client.get("/api/v1/admin/audit-logs", params={"q": "%"}, headers=admin)).json()
+    assert logs["total"] == 0
+    every_proc = (await client.get("/api/v1/plans/india/procedures", params={"limit": 500})).json()
+    procs = (await client.get("/api/v1/plans/india/procedures", params={"q": "_", "limit": 500})).json()
+    assert len(every_proc) > 0
+    assert all("_" in f"{r['procedure_name']} {r['hbp_code']} {r['specialty']}" for r in procs), procs[:3]
 
 
 async def test_change_password_revokes_every_session(app: Any, client: httpx.AsyncClient) -> None:

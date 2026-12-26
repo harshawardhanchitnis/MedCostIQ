@@ -9,7 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.audit import record_audit
-from ...core.database import get_db
+from ...core.database import LIKE_ESCAPE, contains_pattern, get_db
 from ...core.exceptions import AppError, not_found
 from ...core.security import require_admin
 from ...db.models import AuditLog, User
@@ -38,8 +38,9 @@ async def users(q: str | None = Query(default=None, max_length=200), role: str |
                 session: AsyncSession = Depends(get_db), _: User = Depends(require_admin)) -> dict[str, Any]:
     stmt = select(User)
     if q:
-        like = f"%{q.lower()}%"
-        stmt = stmt.where(or_(func.lower(User.email).like(like), func.lower(User.full_name).like(like)))
+        like = contains_pattern(q)
+        stmt = stmt.where(or_(func.lower(User.email).like(like, escape=LIKE_ESCAPE),
+                              func.lower(User.full_name).like(like, escape=LIKE_ESCAPE)))
     if role:
         stmt = stmt.where(User.role == role.upper())
     total = (await session.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
@@ -92,9 +93,10 @@ async def audit_logs(q: str | None = Query(default=None, max_length=200), action
                      _: User = Depends(require_admin)) -> dict[str, Any]:
     stmt = select(AuditLog)
     if q:
-        like = f"%{q.lower()}%"
-        stmt = stmt.where(or_(func.lower(AuditLog.actor_email).like(like), func.lower(AuditLog.action).like(like),
-                              func.lower(AuditLog.resource_id).like(like)))
+        like = contains_pattern(q)
+        stmt = stmt.where(or_(func.lower(AuditLog.actor_email).like(like, escape=LIKE_ESCAPE),
+                              func.lower(AuditLog.action).like(like, escape=LIKE_ESCAPE),
+                              func.lower(AuditLog.resource_id).like(like, escape=LIKE_ESCAPE)))
     if action:
         stmt = stmt.where(AuditLog.action == action)
     if market:
