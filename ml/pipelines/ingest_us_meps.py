@@ -133,7 +133,7 @@ def harmonise(raw: pd.DataFrame, year: int) -> pd.DataFrame:
             "person_weight": weight.astype("float64"),
         }
     )
-    money = {}
+    money: dict[str, pd.Series] = {}
     for key, cols in {
         "total_expenditure": [f"TOTEXP{yy}"],
         "rx_expenditure": [f"RXEXP{yy}"],
