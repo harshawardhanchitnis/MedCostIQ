@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from fastapi import Request
 
 from .exceptions import AppError
+from .security import login_device_id
 
 LOGIN_FAILURE_WINDOW_S = 15 * 60
 
@@ -99,25 +100,50 @@ def _account_key(email: str) -> str:
     return "rl:login-account:" + hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()[:32]
 
 
-async def reserve_login_attempt(request: Request, email: str) -> str | None:
-    """Per-account login throttle (any source address). Returns a token to pass to :func:`release_login_attempt`
-    when the attempt succeeds, so only failures count; raises 429 once the account's failure budget is spent."""
+def _source_key(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:24]
+
+
+#: Redis keys and sorted-set members reserved for one login attempt; released again if the attempt succeeds.
+LoginReservation = list[tuple[str, str]]
+
+
+async def reserve_login_attempt(request: Request, email: str) -> LoginReservation:
+    """Per-account login throttle that a stranger cannot use to lock the owner out.
+
+    Failures are counted per account *and source*: a browser holding this account's device cookie (it signed in
+    successfully before) has its own allowance, and any other caller is counted per client address. Callers without
+    the cookie also share one account-wide allowance (``rate_limit_login_failures_per_account_total``) so guessing
+    spread over many addresses is still stopped, but that allowance never blocks a browser with the cookie.
+
+    Returns what to pass to :func:`release_login_attempt` when the attempt succeeds, so only failures count; raises
+    429 once a budget is spent.
+    """
     settings = request.app.state.settings
     if not settings.rate_limit_enabled:
-        return None
-    member = f"{int(time.time() * 1000)}:{uuid.uuid4().hex}"
-    allowed, _, retry = await hit(request.app.state.redis, _account_key(email),
-                                  settings.rate_limit_login_failures_per_account, LOGIN_FAILURE_WINDOW_S,
-                                  member=member)
-    if not allowed:
-        raise AppError(429, f"Too many failed sign-ins for this account; retry in {retry}s", code="rate-limited",
-                       headers={"Retry-After": str(retry)})
-    return member
+        return []
+    account = _account_key(email)
+    device = login_device_id(settings, email, request.cookies.get(settings.login_device_cookie_name))
+    per_source = settings.rate_limit_login_failures_per_account
+    buckets = ([(f"{account}:device:{_source_key(device)}", per_source)] if device is not None else
+               [(f"{account}:ip:{_source_key(client_ip(request))}", per_source),
+                (account, settings.rate_limit_login_failures_per_account_total)])
+    redis = request.app.state.redis
+    reserved: LoginReservation = []
+    for key, limit in buckets:
+        member = f"{int(time.time() * 1000)}:{uuid.uuid4().hex}"
+        allowed, _, retry = await hit(redis, key, limit, LOGIN_FAILURE_WINDOW_S, member=member)
+        if not allowed:
+            await release_login_attempt(request, reserved)
+            raise AppError(429, f"Too many failed sign-ins for this account; retry in {retry}s", code="rate-limited",
+                           headers={"Retry-After": str(retry)})
+        reserved.append((key, member))
+    return reserved
 
 
-async def release_login_attempt(request: Request, email: str, member: str | None) -> None:
-    if member is not None:
-        await request.app.state.redis.zrem(_account_key(email), member)
+async def release_login_attempt(request: Request, reserved: LoginReservation) -> None:
+    for key, member in reserved:
+        await request.app.state.redis.zrem(key, member)
 
 
 auth_limit = rate_limit("auth", lambda s: s.rate_limit_auth_per_minute)  # type: ignore[attr-defined]

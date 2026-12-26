@@ -67,8 +67,16 @@ class Settings(BaseSettings):
     rate_limit_auth_per_minute: int = 10
     rate_limit_refresh_per_minute: int = 60
     rate_limit_predict_per_minute: int = 120
-    #: Failed logins allowed per (normalised) account per 15 minutes, from any address; successes are not counted.
+    #: Failed logins allowed per 15 minutes for one (normalised) account from one source: one client address, or one
+    #: browser that has signed in to the account before (device cookie). Successes are not counted.
     rate_limit_login_failures_per_account: int = 10
+    #: Failed logins allowed per account per 15 minutes from all browsers *without* that account's device cookie
+    #: together (stops guessing spread over many addresses). Browsers that signed in before are never blocked by it,
+    #: so a stranger cannot lock the owner out.
+    rate_limit_login_failures_per_account_total: int = 100
+    #: HttpOnly cookie marking a browser that has signed in to an account before (account-bound HMAC, no secret).
+    login_device_cookie_name: str = "mciq_device"
+    login_device_cookie_days: int = Field(default=180, ge=1, le=400)
     #: Revoked/expired refresh tokens are purged on this interval (0 disables the background purge).
     refresh_token_purge_interval_hours: int = Field(default=24, ge=0)
 

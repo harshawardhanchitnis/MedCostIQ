@@ -38,10 +38,11 @@ def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, int]:
 
 
 def run(source: str = "fixtures", input_dir=None, output_dir=None) -> PipelineResult:
+    """Clean the legacy file into ``output_dir`` (default: the committed ``data/fixtures`` copy)."""
     raw_path = (input_dir / "insurance.csv") if input_dir else LEGACY_DIR / "insurance.csv"
     df, removed = clean(load_raw(raw_path))
     out = write_parquet(
-        df, OUTPUT, licence=LICENCES["legacy_insurance"], provenance="PUBLIC_DATASET",
+        df, (output_dir / OUTPUT.name) if output_dir else OUTPUT, licence=LICENCES["legacy_insurance"], provenance="PUBLIC_DATASET",
         source="legacy/insurance.csv (Brett Lantz, Machine Learning with R; Kaggle 'Medical Cost Personal Datasets')",
         notes=f"exact duplicate rows removed: {removed}", inputs=[raw_path],
         extra={"duplicates_removed": removed, "rows_raw": int(len(df) + removed)},

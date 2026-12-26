@@ -85,6 +85,9 @@ variant for the SQLite test database.
 Single-estimate model latency with SHAP, measured in-process on distinct inputs (so the explanation cache does
 not help): p95 20–140 ms per champion on a 22-core laptop, with each boosted model limited to
 `MEDCOSTIQ_PREDICT_THREADS` (default 4) threads when predicting. `ml/tests/test_models.py` enforces p95 < 150 ms.
+One estimate calls several LightGBM models on the same input (blend members, the zero-spend hurdle and the quantile
+heads). `serving.py` opens a `shared_lgb_inputs()` scope so the input is converted to LightGBM's matrix once per
+estimate instead of once per model; predictions are identical to calling each model on its own.
 
 ## Batch underwriting
 
@@ -102,6 +105,14 @@ gross-up (18% GST plus corporate buffer and top-up pool). The CSV export is prot
   `Permissions-Policy`. Explicit CORS allowlist. Argon2id hashing. Short-lived JWTs. Refresh tokens are stored
   hashed and rotate on every use, with one live token per family. A rotated token replayed within 15 s from the same
   browser gets the already-issued successor back; any other replay revokes the whole family.
+* Sign-in limits: failed sign-ins are counted in Redis sliding windows of 15 minutes. A browser that has signed in to
+  the account before carries a signed device cookie (`mciq_device`, HMAC of the e-mail and a random id, HttpOnly,
+  SameSite=Strict, path `/api/v1/auth`) and gets its own allowance of `RATE_LIMIT_LOGIN_FAILURES_PER_ACCOUNT`.
+  Without the cookie, the allowance is per account and client address, plus an account-wide ceiling
+  (`RATE_LIMIT_LOGIN_FAILURES_PER_ACCOUNT_TOTAL`). So someone guessing passwords from many addresses eventually stops
+  only cookie-less sign-ins, and the owner's usual browser still gets in. Only failed attempts use up an allowance.
+* After sign-in the `next` parameter is accepted only as a path on this site (`safeNextPath`); the API client refuses
+  any URL that is not an `/api/v1` path, so the access token is never sent to another origin.
 * Deployment guards: in any environment other than development/test the app refuses to boot with the built-in or a
   weak JWT secret, insecure cookies, an in-memory Redis, wildcard CORS, or demo accounts that use the public demo
   password. `/metrics` is served at the root path only and needs a bearer `METRICS_TOKEN` outside development/test.

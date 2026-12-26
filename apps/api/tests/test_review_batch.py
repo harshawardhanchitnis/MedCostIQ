@@ -358,6 +358,42 @@ async def test_retention_sweep_removes_old_files(app: Any, client: httpx.AsyncCl
     assert (await client.get(f"/api/v1/batch/jobs/{jid}", headers=actuary)).json()["has_export"] is False
 
 
+
+async def test_stop_loss_and_export_answer_410_once_the_file_is_gone(app: Any, client: httpx.AsyncClient,
+                                                                      actuary: dict[str, str],
+                                                                      settings: Settings) -> None:
+    """Re-check: stop-loss after the retention sweep answered 409 "not completed", and a completed job whose export
+    file was missing from storage crashed in pd.read_csv with a 500."""
+    purged = await _insert_job(app, status="COMPLETED", output_path=None)
+    missing = await _insert_job(app, status="COMPLETED", output_path=str(settings.exports_dir / "vanished.csv"))
+    running = await _insert_job(app, status="RUNNING")
+    for job in (purged, missing):
+        sl = await client.post(f"/api/v1/batch/jobs/{job.id}/stop-loss", headers=actuary,
+                               json={"attachment_point": 50000})
+        assert sl.status_code == 410 and sl.json()["type"].endswith("export-expired"), sl.text
+        export = await client.get(f"/api/v1/batch/jobs/{job.id}/export.csv", headers=actuary)
+        assert export.status_code == 410, export.text
+    sl = await client.post(f"/api/v1/batch/jobs/{running.id}/stop-loss", headers=actuary,
+                           json={"attachment_point": 50000})
+    assert sl.status_code == 409 and sl.json()["type"].endswith("not-ready")
+
+
+async def test_stop_loss_answers_410_if_the_file_vanishes_mid_request(app: Any, client: httpx.AsyncClient,
+                                                                       actuary: dict[str, str], settings: Settings,
+                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    out = settings.exports_dir / "racing.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    _scored_frame(20).to_csv(out, index=False)
+    job = await _insert_job(app, status="COMPLETED", output_path=str(out))
+
+    def purged_meanwhile(path: str) -> pd.DataFrame:
+        Path(path).unlink()
+        return pd.read_csv(path)
+
+    monkeypatch.setattr(batch_router, "_read_scored", purged_meanwhile)
+    sl = await client.post(f"/api/v1/batch/jobs/{job.id}/stop-loss", headers=actuary, json={"attachment_point": 50000})
+    assert sl.status_code == 410, sl.text
+
 async def test_failed_job_input_is_deleted(app: Any, client: httpx.AsyncClient, actuary: dict[str, str],
                                            settings: Settings) -> None:
     bad = csv_bytes(pd.DataFrame({"age": [500] * 20 + [30], "smoker": ["maybe"] * 21}))

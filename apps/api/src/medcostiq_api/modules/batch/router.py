@@ -320,11 +320,11 @@ async def job_events(job_id: uuid.UUID, request: Request, user: User = Depends(g
 async def export_csv(job_id: uuid.UUID, session: AsyncSession = Depends(get_db),
                      user: User = Depends(require_actuary)) -> Response:
     job = await _owned(session, user, job_id)
-    if job.status == "COMPLETED" and not job.output_path:
-        raise AppError(410, "The export was deleted under the retention policy", title="Gone", code="export-expired")
-    if job.status != "COMPLETED" or not job.output_path or not await files.exists(job.output_path):
-        raise AppError(409, "Export is available once the job has completed", code="not-ready")
-    data = await files.read_bytes(job.output_path)
+    output_path = await _scored_output(job, "Export is available once the job has completed")
+    try:
+        data = await files.read_bytes(output_path)
+    except FileNotFoundError:  # purged between the check and the read
+        raise _export_gone() from None
     return Response(data, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="medcostiq-batch-{job.id}.csv"'})
 
@@ -336,6 +336,20 @@ class StopLossRequest(BaseModel):
     base_sum_insured: float | None = Field(default=None, gt=0, le=50_000_000)
 
 
+def _export_gone() -> AppError:
+    return AppError(410, "The export was deleted under the retention policy", title="Gone", code="export-expired")
+
+
+async def _scored_output(job: BatchJob, not_ready: str) -> str:
+    """The completed job's scored file: 409 while the job is not finished, 410 once its export was purged (the path
+    cleared by the retention sweep, or the file gone from storage)."""
+    if job.status != "COMPLETED":
+        raise AppError(409, not_ready, code="not-ready")
+    if not job.output_path or not await files.exists(job.output_path):
+        raise _export_gone()
+    return job.output_path
+
+
 def _read_scored(path: str) -> pd.DataFrame:
     return pd.read_csv(path)
 
@@ -344,16 +358,17 @@ def _read_scored(path: str) -> pd.DataFrame:
 async def stop_loss(job_id: uuid.UUID, body: StopLossRequest, session: AsyncSession = Depends(get_db),
                     user: User = Depends(require_actuary)) -> dict[str, Any]:
     job = await _owned(session, user, job_id)
-    if job.status != "COMPLETED" or not job.output_path:
-        raise AppError(409, "Job has not completed", code="not-ready")
+    output_path = await _scored_output(job, "Job has not completed")
     if job.market == "US" and body.attachment_point is None:
         raise AppError(422, "attachment_point ($25,000–$150,000) is required for US stop-loss", code="invalid-input")
     if job.market == "IN" and body.attachment_point is not None:
         raise AppError(422, "India GMC jobs use buffer_pct / topup_sum_insured, not a USD attachment point",
                        code="market-mismatch")
-    output_path = job.output_path
     await session.close()  # return the connection before the CPU-bound simulation
-    df = await asyncio.to_thread(_read_scored, output_path)
+    try:
+        df = await asyncio.to_thread(_read_scored, output_path)
+    except FileNotFoundError:  # purged between the check and the read
+        raise _export_gone() from None
     if job.market == "US":
         assert body.attachment_point is not None
         result = await asyncio.to_thread(analytics.stop_loss, df, body.attachment_point)

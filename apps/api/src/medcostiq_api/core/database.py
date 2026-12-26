@@ -46,3 +46,14 @@ async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
         except Exception:
             await session.rollback()
             raise
+
+
+#: Escape character for :func:`contains_pattern`; pass it as ``column.like(pattern, escape=LIKE_ESCAPE)``.
+LIKE_ESCAPE = "\\"
+
+
+def contains_pattern(text: str) -> str:
+    """A lower-case LIKE pattern that matches ``text`` *literally* anywhere in a value: ``%`` and ``_`` typed by a
+    user are not wildcards. Use with ``escape=LIKE_ESCAPE``."""
+    escaped = "".join(LIKE_ESCAPE + ch if ch in ("%", "_", LIKE_ESCAPE) else ch for ch in text.lower())
+    return f"%{escaped}%"

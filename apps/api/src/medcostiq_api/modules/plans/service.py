@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy import func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...core.database import LIKE_ESCAPE, contains_pattern
 from ...core.exceptions import AppError, market_mismatch, not_found
 from ...db.models import IndiaProcedureRate, InsurancePlan
 from ..predictions.model_service import ModelService, validate_market_mode
@@ -274,10 +275,10 @@ async def list_procedures(session: AsyncSession, *, q: str | None, specialty: st
                           limit: int) -> list[dict[str, Any]]:
     stmt = select(IndiaProcedureRate)
     if q:
-        like = f"%{q.lower()}%"
-        stmt = stmt.where(or_(func.lower(IndiaProcedureRate.procedure_name).like(like),
-                              func.lower(IndiaProcedureRate.hbp_code).like(like),
-                              func.lower(IndiaProcedureRate.specialty).like(like)))
+        like = contains_pattern(q)
+        stmt = stmt.where(or_(func.lower(IndiaProcedureRate.procedure_name).like(like, escape=LIKE_ESCAPE),
+                              func.lower(IndiaProcedureRate.hbp_code).like(like, escape=LIKE_ESCAPE),
+                              func.lower(IndiaProcedureRate.specialty).like(like, escape=LIKE_ESCAPE)))
     if specialty:
         stmt = stmt.where(func.lower(IndiaProcedureRate.specialty) == specialty.lower())
     rows = (await session.execute(stmt.order_by(IndiaProcedureRate.specialty, IndiaProcedureRate.hbp_code)
