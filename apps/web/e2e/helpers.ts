@@ -19,7 +19,7 @@ export async function switchMarket(page: Page, market: "US" | "IN") {
 
 /** A throwaway account per test run, so tests that change a password or deactivate someone never touch the demo users. */
 export function freshAccount(tag: string) {
-  const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const stamp = `${Date.now().toString(36)}${crypto.randomUUID().slice(0, 4)}`;
   return { email: `e2e-${tag}-${stamp}@example.com`, password: `Kestrel-${stamp}-42` };
 }
 
