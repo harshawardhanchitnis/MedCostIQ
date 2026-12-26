@@ -141,7 +141,10 @@ def harmonise(raw: pd.DataFrame, year: int) -> pd.DataFrame:
         "er_expenditure": [f"ERTEXP{yy}"],
         "inpatient_expenditure": [f"IPTEXP{yy}"],
     }.items():
-        money[key] = sum(df[c].astype("float64").clip(lower=0) for c in cols) * infl
+        amount = df[cols[0]].astype("float64").clip(lower=0)
+        for c in cols[1:]:
+            amount = amount + df[c].astype("float64").clip(lower=0)
+        money[key] = amount * infl
     tot = money["total_expenditure"]
     lines = money["rx_expenditure"] + money["outpatient_expenditure"] + money["er_expenditure"] + money["inpatient_expenditure"]
     money["other_expenditure"] = (tot - lines).clip(lower=0)
