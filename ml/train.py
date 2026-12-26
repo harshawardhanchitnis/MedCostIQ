@@ -40,8 +40,10 @@ import subprocess
 import sys
 import time
 import warnings
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
 
@@ -462,7 +464,8 @@ def spender_range(mode: str, X_tr: pd.DataFrame, y_tr: np.ndarray, w_tr: np.ndar
 
 
 # ====================================================================================== main
-def train_suite(mode: str, args: argparse.Namespace, out_dir: Path) -> tuple[list[dict[str, Any]], str]:
+def train_suite(mode: str, args: argparse.Namespace, out_dir: Path,
+                version_tag: str = VERSION_TAG) -> tuple[list[dict[str, Any]], str]:
     t0 = time.perf_counter()
     spec = get_spec(mode)
     cfg = SUITES[mode]
@@ -525,7 +528,7 @@ def train_suite(mode: str, args: argparse.Namespace, out_dir: Path) -> tuple[lis
               f"r2={hold['r2']:.4f} mae={hold['mae']:,.2f} rmse={hold['rmse']:,.2f} "
               f"dev={'n/a' if dev is None else round(dev, 3)} gini={hold['gini']:.3f}  ({time.perf_counter() - t:.1f}s)")
         if mlflow:
-            with mlflow.start_run(run_name=f"{mode}:{algo}:{VERSION_TAG}"):
+            with mlflow.start_run(run_name=f"{mode}:{algo}:{version_tag}"):
                 mlflow.set_tags({"market": spec.market, "currency": spec.currency, "mode": mode,
                                  "data_provenance": data.provenance})
                 mlflow.log_params({k: v for k, v in params.items() if not isinstance(v, dict)})
@@ -636,8 +639,8 @@ def train_suite(mode: str, args: argparse.Namespace, out_dir: Path) -> tuple[lis
         adir.mkdir(exist_ok=True)
         joblib.dump(models[algo], adir / "model.joblib", compress=3)
         row = {
-            "id": f"{mode}:{algo}:{VERSION_TAG}", "market": spec.market, "currency": spec.currency, "mode": mode,
-            "name": ALGORITHM_NAMES[algo], "algorithm": algo, "version_tag": VERSION_TAG, "status": status,
+            "id": f"{mode}:{algo}:{version_tag}", "market": spec.market, "currency": spec.currency, "mode": mode,
+            "name": ALGORITHM_NAMES[algo], "algorithm": algo, "version_tag": version_tag, "status": status,
             "is_baseline": algo == cfg["baseline"] or algo.startswith("legacy_"),
             "data_provenance": data.provenance, "data_source": data.source,
             "artifact_path": f"{mode}/{algo}/model.joblib",
@@ -722,15 +725,31 @@ def main() -> None:
                     help="live = use data/processed official extracts when present; fixtures = committed samples only")
     ap.add_argument("--trials", type=int, default=None)
     ap.add_argument("--quick", action="store_true", help="3-fold CV, 4 trials, small nested CV (CI smoke)")
+    ap.add_argument("--parallel-fixtures", action="store_true",
+                    help="Train independent suites concurrently for the full quick fixture check")
     ap.add_argument("--out", type=Path, default=ML_DIR / "artifacts")
     args = ap.parse_args()
+    if args.parallel_fixtures and not (args.quick and args.source == "fixtures" and args.suites == list(SUITES)):
+        ap.error("--parallel-fixtures requires --quick --source fixtures and all suites in their default order")
     args.out.mkdir(parents=True, exist_ok=True)
     reg_path = args.out / "registry.json"
     existing = json.loads(reg_path.read_text(encoding="utf-8")) if reg_path.exists() else {}
     rows = [r for r in existing.get("versions", []) if r["mode"] not in args.suites]
     shared_sha = {m: h for m, h in (existing.get("shared_sha256") or {}).items() if m not in args.suites}
-    for mode in args.suites:
-        new_rows, sha = train_suite(mode, args, args.out)
+    if args.parallel_fixtures:
+        # Each suite owns its output directory. Spawned workers must use the parent's version tag.
+        with ProcessPoolExecutor(max_workers=4, mp_context=get_context("spawn")) as pool:
+            futures = [pool.submit(train_suite, mode, args, args.out, VERSION_TAG) for mode in args.suites]
+            results = [future.result() for future in futures]
+    else:
+        results = [train_suite(mode, args, args.out) for mode in args.suites]
+    # Only the parent writes the registry, after all suites succeed and in the original order.
+    for mode, (new_rows, sha) in zip(args.suites, results, strict=True):
+        if args.parallel_fixtures and (not new_rows or any(
+            row["mode"] != mode or row["version_tag"] != VERSION_TAG or row["shared_sha256"] != sha
+            for row in new_rows
+        )):
+            raise ValueError(f"Unexpected fixture metadata returned for {mode}")
         rows.extend(new_rows)
         shared_sha[mode] = sha
     order = {m: i for i, m in enumerate(SUITES)}

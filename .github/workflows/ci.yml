@@ -48,7 +48,13 @@ jobs:
           MEDCOSTIQ_LATENCY_BUDGET_MS: "500"
         run: pytest tests/test_models.py -rxX
       - name: Retrain smoke test from committed fixtures only
-        run: python train.py --source fixtures --quick --out "${{ runner.temp }}/artifacts"
+        # One process per suite, one compute thread per process on the four-core runner.
+        env:
+          MEDCOSTIQ_N_JOBS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: python train.py --source fixtures --quick --parallel-fixtures --out "${{ runner.temp }}/artifacts"
       - name: Quick retrain meets the recorded expectations
         run: python check_quick_retrain.py "${{ runner.temp }}/artifacts/registry.json"
 
