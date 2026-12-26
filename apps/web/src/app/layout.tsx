@@ -41,7 +41,7 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  // Per-request CSP nonce from src/middleware.ts; the inline theme script must carry it to run.
+  // Per-request CSP nonce from src/proxy.ts; the inline theme script must carry it to run.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en" className={`${atkinson.variable} ${archivo.variable}`} suppressHydrationWarning>
