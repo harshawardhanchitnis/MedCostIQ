@@ -151,7 +151,7 @@ published indicators it targets, with table and page citations, in
 
 ```mermaid
 flowchart LR
-  W["Next.js 15 web<br/>🇺🇸 | 🇮🇳 switcher"] -->|/api/v1 same-origin| A["FastAPI modular monolith<br/>auth · predictions · plans · batch · governance · copilot"]
+  W["Next.js 16 web<br/>🇺🇸 | 🇮🇳 switcher"] -->|/api/v1 same-origin| A["FastAPI modular monolith<br/>auth · predictions · plans · batch · governance · copilot"]
   A --> M["medcostiq_ml ModelRegistry<br/>4 isolated suites, SHA-256 verified"]
   A --> P[(PostgreSQL 16)]
   A --> R[(Redis 7)] --> K["ARQ worker"] --> M
@@ -162,7 +162,7 @@ and [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (API shapes and the ML serving inte
 
 ```
 apps/api/        FastAPI + SQLAlchemy 2 async + Alembic + ARQ worker + tests
-apps/web/        Next.js 15 App Router + Tailwind v4 + Radix primitives + Vitest + Playwright
+apps/web/        Next.js 16 App Router + Tailwind v4 + Radix primitives + Vitest + Playwright
 ml/              medcostiq_ml library, pipelines/ (ETL), train.py, report.py, reproduction scripts, tests/, artifacts/
 data/fixtures/   committed offline samples (+ *.provenance.json sidecars); data/raw & data/processed are git-ignored
 infra/           Prometheus config      docs/   architecture, methodology, contracts, benchmarks

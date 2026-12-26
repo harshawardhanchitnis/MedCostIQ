@@ -1,16 +1,16 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import robots from "./app/robots";
-import { buildCsp, config, middleware } from "./middleware";
+import { buildCsp, config, proxy } from "./proxy";
 
 function scriptSrc(csp: string): string {
   return csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("script-src")) ?? "";
 }
 
-describe("CSP middleware", () => {
+describe("CSP proxy", () => {
   it("sets a per-request nonce CSP without 'unsafe-inline' for scripts", () => {
-    const a = middleware(new NextRequest("http://localhost:3000/estimator"));
-    const b = middleware(new NextRequest("http://localhost:3000/estimator"));
+    const a = proxy(new NextRequest("http://localhost:3000/estimator"));
+    const b = proxy(new NextRequest("http://localhost:3000/estimator"));
     const csp = a.headers.get("content-security-policy") ?? "";
     expect(scriptSrc(csp)).toMatch(/^script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
     expect(scriptSrc(csp)).not.toContain("unsafe-inline");
