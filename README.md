@@ -246,13 +246,9 @@ at any time. CSV exports are protected against spreadsheet formula injection. Au
 database login cannot change that. The Docker image installs only packages whose checksums match the lock file. This
 is data minimisation by design, not a claim of compliance with HIPAA, India's DPDP Act or any other law.
 
-## How this was built and verified
+## How this was verified
 
-Most of the code, tests and documentation in this repository were written by an AI coding assistant (Claude Code)
-working from the author's written specification, with the author reviewing and directing the work. The original
-notebook in `legacy/` is the author's own and is unchanged.
-
-Nothing here is taken on trust from the assistant:
+The original notebook in `legacy/` is unchanged. This version was checked in the following ways:
 
 * **An independent review** of the whole repository found 56 issues (8 high, 20 medium, 28 low) across the models,
   the benefit maths, security and the documents. Each was checked against the code and fixed, apart from two steps left
