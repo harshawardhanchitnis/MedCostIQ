@@ -3995,7 +3995,7 @@
       "optuna": "5.1.0"
     },
     "git": {
-      "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+      "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
       "dirty": true
     },
     "seeds": {
@@ -4009,7 +4009,7 @@
       "path": "data/processed/us_meps_clean.parquet",
       "sha256": "7eca6f67efd2aa5d55fdd2273e2c9fba7c1a75dc0bed2da2dc28e72b782c19ca"
     },
-    "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+    "command": "train.py --out art_full2",
     "quick": false,
     "source": "live"
   },

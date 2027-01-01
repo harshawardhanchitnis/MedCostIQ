@@ -2,7 +2,7 @@
   "generated_at": "2026-12-02T14:44:30+00:00",
   "version_tag": "2026.12.02.46bb71c",
   "git": {
-    "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+    "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
     "dirty": true
   },
   "shared_sha256": {
@@ -2654,7 +2654,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -2668,7 +2668,7 @@
           "path": "data/fixtures/us_legacy_clean.parquet",
           "sha256": "dcd7810fe43f884153f65516b411f83530c921e8c520ed30876aa4892607c6a2"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -5340,7 +5340,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -5354,7 +5354,7 @@
           "path": "data/fixtures/us_legacy_clean.parquet",
           "sha256": "dcd7810fe43f884153f65516b411f83530c921e8c520ed30876aa4892607c6a2"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -7990,7 +7990,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -8004,7 +8004,7 @@
           "path": "data/fixtures/us_legacy_clean.parquet",
           "sha256": "dcd7810fe43f884153f65516b411f83530c921e8c520ed30876aa4892607c6a2"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -10648,7 +10648,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -10662,7 +10662,7 @@
           "path": "data/fixtures/us_legacy_clean.parquet",
           "sha256": "dcd7810fe43f884153f65516b411f83530c921e8c520ed30876aa4892607c6a2"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -13319,7 +13319,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -13333,7 +13333,7 @@
           "path": "data/fixtures/us_legacy_clean.parquet",
           "sha256": "dcd7810fe43f884153f65516b411f83530c921e8c520ed30876aa4892607c6a2"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -15989,7 +15989,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -16003,7 +16003,7 @@
           "path": "data/fixtures/us_legacy_clean.parquet",
           "sha256": "dcd7810fe43f884153f65516b411f83530c921e8c520ed30876aa4892607c6a2"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -20031,7 +20031,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -20045,7 +20045,7 @@
           "path": "data/processed/us_meps_clean.parquet",
           "sha256": "7eca6f67efd2aa5d55fdd2273e2c9fba7c1a75dc0bed2da2dc28e72b782c19ca"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -24089,7 +24089,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -24103,7 +24103,7 @@
           "path": "data/processed/us_meps_clean.parquet",
           "sha256": "7eca6f67efd2aa5d55fdd2273e2c9fba7c1a75dc0bed2da2dc28e72b782c19ca"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -28131,7 +28131,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -28145,7 +28145,7 @@
           "path": "data/processed/us_meps_clean.parquet",
           "sha256": "7eca6f67efd2aa5d55fdd2273e2c9fba7c1a75dc0bed2da2dc28e72b782c19ca"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -32150,7 +32150,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -32164,7 +32164,7 @@
           "path": "data/processed/us_meps_clean.parquet",
           "sha256": "7eca6f67efd2aa5d55fdd2273e2c9fba7c1a75dc0bed2da2dc28e72b782c19ca"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -36185,7 +36185,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -36199,7 +36199,7 @@
           "path": "data/processed/us_meps_clean.parquet",
           "sha256": "7eca6f67efd2aa5d55fdd2273e2c9fba7c1a75dc0bed2da2dc28e72b782c19ca"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -40214,7 +40214,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -40228,7 +40228,7 @@
           "path": "data/processed/us_meps_clean.parquet",
           "sha256": "7eca6f67efd2aa5d55fdd2273e2c9fba7c1a75dc0bed2da2dc28e72b782c19ca"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -43268,7 +43268,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -43282,7 +43282,7 @@
           "path": "data/fixtures/in_benchmark_sample.parquet",
           "sha256": "cddce00496a499c20f0dff4d2b5c0cb556bbb7cfab1bbf2afaff6e0e34e6961e"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -46337,7 +46337,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -46351,7 +46351,7 @@
           "path": "data/fixtures/in_benchmark_sample.parquet",
           "sha256": "cddce00496a499c20f0dff4d2b5c0cb556bbb7cfab1bbf2afaff6e0e34e6961e"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -49390,7 +49390,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -49404,7 +49404,7 @@
           "path": "data/fixtures/in_benchmark_sample.parquet",
           "sha256": "cddce00496a499c20f0dff4d2b5c0cb556bbb7cfab1bbf2afaff6e0e34e6961e"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -52431,7 +52431,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -52445,7 +52445,7 @@
           "path": "data/fixtures/in_benchmark_sample.parquet",
           "sha256": "cddce00496a499c20f0dff4d2b5c0cb556bbb7cfab1bbf2afaff6e0e34e6961e"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -55478,7 +55478,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -55492,7 +55492,7 @@
           "path": "data/fixtures/in_benchmark_sample.parquet",
           "sha256": "cddce00496a499c20f0dff4d2b5c0cb556bbb7cfab1bbf2afaff6e0e34e6961e"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -58985,7 +58985,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -58999,7 +58999,7 @@
           "path": "data/fixtures/in_nss_sample.parquet",
           "sha256": "46f2752f6fa11bfc58ebc8840ae99331598f3318c0b3577ea573dfed2ec8e348"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -62521,7 +62521,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -62535,7 +62535,7 @@
           "path": "data/fixtures/in_nss_sample.parquet",
           "sha256": "46f2752f6fa11bfc58ebc8840ae99331598f3318c0b3577ea573dfed2ec8e348"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -66041,7 +66041,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -66055,7 +66055,7 @@
           "path": "data/fixtures/in_nss_sample.parquet",
           "sha256": "46f2752f6fa11bfc58ebc8840ae99331598f3318c0b3577ea573dfed2ec8e348"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -69534,7 +69534,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -69548,7 +69548,7 @@
           "path": "data/fixtures/in_nss_sample.parquet",
           "sha256": "46f2752f6fa11bfc58ebc8840ae99331598f3318c0b3577ea573dfed2ec8e348"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -73051,7 +73051,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -73065,7 +73065,7 @@
           "path": "data/fixtures/in_nss_sample.parquet",
           "sha256": "46f2752f6fa11bfc58ebc8840ae99331598f3318c0b3577ea573dfed2ec8e348"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
@@ -76571,7 +76571,7 @@
           "optuna": "5.1.0"
         },
         "git": {
-          "commit": "06504ad025e78a8b5eb8ec777529ac3f6cd27664",
+          "commit": "2347c047caaee0a86d5db1fe40ae3d855ef93122",
           "dirty": true
         },
         "seeds": {
@@ -76585,7 +76585,7 @@
           "path": "data/fixtures/in_nss_sample.parquet",
           "sha256": "46f2752f6fa11bfc58ebc8840ae99331598f3318c0b3577ea573dfed2ec8e348"
         },
-        "command": "train.py --out C:/Users/HARSH/AppData/Local/Temp/claude/8e20d44e8a59141e/1e0849be-d693-4ac8-b64b-e1468e7d1352/scratchpad/art_full2",
+        "command": "train.py --out art_full2",
         "quick": false,
         "source": "live"
       },
